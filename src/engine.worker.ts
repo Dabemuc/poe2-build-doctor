@@ -1,11 +1,12 @@
 import { expose } from 'comlink'
 import type { CalculationConfig } from '../shared/analysis'
+import { decodeEngineAsset } from '../engine/assets'
 import { createRuntime, type EngineManifest } from '../engine/runtime'
 
 const engineBase = new URL('/engine/', self.location.origin)
 let runtime: ReturnType<typeof initialise> | undefined
 
-async function engineAsset(name: string): Promise<ArrayBuffer> {
+async function engineAsset(name: string, kind: 'wasm' | 'bundle'): Promise<ArrayBuffer> {
   const request = new Request(new URL(name, engineBase))
   const cache = await caches.open('poe2-build-doctor-engine-v1').catch(() => undefined)
   const cached = await cache?.match(request).catch(() => undefined)
@@ -14,12 +15,10 @@ async function engineAsset(name: string): Promise<ArrayBuffer> {
     throw new Error('The engine files could not be downloaded.')
   }
 
-  const compressed = response.clone()
+  const cacheResponse = !cached && cache ? response.clone() : undefined
   try {
-    const bytes = await new Response(
-      response.body.pipeThrough(new DecompressionStream('gzip')),
-    ).arrayBuffer()
-    if (!cached) await cache?.put(request, compressed).catch(() => undefined)
+    const bytes = await decodeEngineAsset(await response.arrayBuffer(), kind)
+    if (cacheResponse) await cache?.put(request, cacheResponse).catch(() => undefined)
     return bytes
   } catch (error) {
     if (cached) await cache?.delete(request).catch(() => undefined)
@@ -36,7 +35,10 @@ async function initialise() {
     throw new Error('The engine manifest is invalid.')
   }
 
-  const [wasm, source] = await Promise.all([engineAsset(manifest.wasm), engineAsset(manifest.bundle)])
+  const [wasm, source] = await Promise.all([
+    engineAsset(manifest.wasm, 'wasm'),
+    engineAsset(manifest.bundle, 'bundle'),
+  ])
   const wasmUrl = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }))
   try {
     return { engine: await createRuntime(wasmUrl, new Uint8Array(source)), version: manifest.version }

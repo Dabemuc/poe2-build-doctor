@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { gunzipSync } from 'node:zlib'
+import { decodeEngineAsset } from '../engine/assets.ts'
 import { createRuntime, decodeBuildCode } from '../engine/runtime.ts'
 
 const directory = 'public/engine'
@@ -31,8 +31,14 @@ function nativeDps(fixture) {
 }
 
 try {
-  await writeFile(wasmPath, gunzipSync(await readFile(join(directory, manifest.wasm))))
-  const runtime = await createRuntime(wasmPath, gunzipSync(await readFile(join(directory, manifest.bundle))))
+  const compressedWasm = await new Response(await readFile(join(directory, manifest.wasm))).arrayBuffer()
+  const wasm = await decodeEngineAsset(compressedWasm, 'wasm')
+  // Exercise the same already-decoded payload Fetch returns on Vite.
+  assert.deepEqual(await decodeEngineAsset(wasm, 'wasm'), wasm)
+  await writeFile(wasmPath, new Uint8Array(wasm))
+  const compressedBundle = await new Response(await readFile(join(directory, manifest.bundle))).arrayBuffer()
+  const bundle = await decodeEngineAsset(compressedBundle, 'bundle')
+  const runtime = await createRuntime(wasmPath, new Uint8Array(bundle))
   try {
     const fixtures = (await readdir('fixtures')).filter((name) => name.endsWith('.build.json'))
     assert(fixtures.length > 0, 'No build fixtures')
