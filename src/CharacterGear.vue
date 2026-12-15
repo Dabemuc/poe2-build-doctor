@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import type { CharacterOverview } from '../shared/analysis'
 import GearSlot from './GearSlot.vue'
 
 const props = defineProps<{ character: CharacterOverview }>()
+const titleId = useId()
 const selectedSet = ref<number>()
 watch(() => props.character.weaponSet, () => { selectedSet.value = undefined })
 
@@ -49,9 +50,9 @@ const other = computed(() => gear.value.filter((item) => !item.socket && !slotte
 </script>
 
 <template>
-  <section class="panel report-panel character-overview" aria-labelledby="character-title">
+  <section class="panel report-panel character-overview" :aria-labelledby="titleId">
     <div class="character-header">
-      <h2 id="character-title">Character overview</h2>
+      <h2 :id="titleId">Character overview</h2>
       <dl class="character-identity">
         <div><dt>Class</dt><dd>{{ character.className }}</dd></div>
         <div><dt>Ascendancy</dt><dd>{{ character.ascendancy || 'None selected' }}</dd></div>

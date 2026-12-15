@@ -1,36 +1,57 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
-import type { AnalysisReport, CalculationConfig } from '../shared/analysis'
+import type { AnalysisReport, CalculationConfig, EnemyPreset } from '../shared/analysis'
 import { engine } from './engine-client'
 
+export interface AnalysedBuild {
+  id: number
+  code: string
+  name: string
+  report: AnalysisReport
+}
+
 export const useAnalysisStore = defineStore('analysis', () => {
-  const report = shallowRef<AnalysisReport>()
+  const builds = shallowRef<AnalysedBuild[]>([])
   const version = ref('')
-  const config = ref<CalculationConfig>({ preset: 'boss' })
+  const preset = ref<EnemyPreset>('boss')
   const busy = ref(false)
   const error = ref('')
+  let nextId = 1
 
   async function warmUp() {
     try {
       version.value = await engine.init()
     } catch {
-      if (!busy.value && !report.value) error.value = 'Path of Building could not start. Submit a build to retry.'
+      if (!busy.value && !builds.value.length) error.value = 'Path of Building could not start. Submit a build to retry.'
     }
   }
 
-  async function calculate(next: CalculationConfig) {
-    const { version: engineVersion, ...result } = await engine.calc({ preset: next.preset, group: next.group })
+  async function calculate({ id, code, name }: Omit<AnalysedBuild, 'report'>, config: CalculationConfig) {
+    const { version: engineVersion, ...report } = await engine.analyse({ id, code, name }, config)
     version.value = engineVersion
-    config.value = { ...next, group: result.selectedGroup || undefined }
-    report.value = result
+    return report
   }
 
-  async function recalculate(next: CalculationConfig) {
+  async function add(code: string, name: string) {
     if (busy.value) return
     busy.value = true
     error.value = ''
     try {
-      await calculate(next)
+      const id = nextId++
+      const report = await calculate({ id, code, name }, { preset: preset.value })
+      builds.value = [...builds.value, { id, code, name, report }]
+      return id
+    } finally {
+      busy.value = false
+    }
+  }
+
+  async function recalculate(update: () => Promise<void>) {
+    if (busy.value) return
+    busy.value = true
+    error.value = ''
+    try {
+      await update()
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'The build could not be recalculated.'
     } finally {
@@ -38,11 +59,37 @@ export const useAnalysisStore = defineStore('analysis', () => {
     }
   }
 
+  function changeSkill(id: number, group: number) {
+    return recalculate(async () => {
+      const build = builds.value.find((entry) => entry.id === id)
+      if (!build) return
+      const report = await calculate(build, { preset: preset.value, group })
+      builds.value = builds.value.map((entry) => entry.id === id ? { ...entry, report } : entry)
+    })
+  }
+
+  function changePreset(next: EnemyPreset) {
+    if (preset.value === next) return
+    return recalculate(async () => {
+      const updated: AnalysedBuild[] = []
+      for (const build of builds.value) {
+        const report = await calculate(build, { preset: next, group: build.report.selectedGroup || undefined })
+        updated.push({ ...build, report })
+      }
+      builds.value = updated
+      preset.value = next
+    })
+  }
+
+  function remove(id: number) {
+    if (!busy.value) builds.value = builds.value.filter((build) => build.id !== id)
+  }
+
   function reset() {
-    report.value = undefined
-    config.value = { preset: 'boss' }
+    builds.value = []
+    preset.value = 'boss'
     error.value = ''
   }
 
-  return { report, version, config, busy, error, warmUp, calculate, recalculate, reset }
+  return { builds, version, preset, busy, error, warmUp, add, changeSkill, changePreset, remove, reset }
 })

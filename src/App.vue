@@ -1,40 +1,69 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import fixture from '../fixtures/spell.build.json'
 import { maxCodeLength } from '../shared/build-input'
 import { useAnalysisStore } from './analysis-store'
 import { useBuildStore } from './build-store'
-import { engine } from './engine-client'
-import DamageReport from './DamageReport.vue'
+import BuildComparison from './BuildComparison.vue'
 
 const build = useBuildStore()
 const analysis = useAnalysisStore()
 const inputField = ref<HTMLTextAreaElement>()
 const reportHeading = ref<HTMLElement>()
+const addButton = ref<HTMLButtonElement>()
+const comparison = useTemplateRef<InstanceType<typeof BuildComparison>>('comparison')
+const adding = ref(false)
+const hasReport = computed(() => analysis.builds.length > 0)
+const busy = computed(() => build.busy || analysis.busy)
+const importError = computed(() => build.error || (!hasReport.value ? analysis.error : ''))
 
 onMounted(analysis.warmUp)
 
 async function analyse(example = false) {
-  if (build.busy) return
+  if (busy.value) return
   build.busy = true
   build.error = ''
-  analysis.reset()
+  let id: number | undefined
   try {
     const code = example ? fixture.code : await build.resolveCode()
-    build.name = example ? fixture.name : 'Imported build'
-    await engine.loadBuild(code, build.name)
-    await analysis.calculate(analysis.config)
-    await nextTick()
-    reportHeading.value?.focus()
+    id = await analysis.add(code, example ? fixture.name : 'Imported build')
   } catch (error) {
     build.error = error instanceof Error ? error.message : 'The build could not be analysed.'
   } finally {
     build.busy = false
   }
+  if (id == null) return
+
+  const wasAdding = adding.value
+  adding.value = false
+  build.input = ''
+  await nextTick()
+  if (wasAdding) {
+    addButton.value?.focus({ preventScroll: true })
+    comparison.value?.scrollToBuild(id)
+  } else {
+    reportHeading.value?.focus()
+  }
+}
+
+async function openImport() {
+  adding.value = true
+  build.error = ''
+  await nextTick()
+  inputField.value?.focus()
+}
+
+async function cancelImport() {
+  adding.value = false
+  build.error = ''
+  await nextTick()
+  addButton.value?.focus()
 }
 
 async function startOver() {
   analysis.reset()
+  adding.value = false
+  build.input = ''
   build.error = ''
   await nextTick()
   inputField.value?.focus()
@@ -53,20 +82,30 @@ async function startOver() {
       </div>
     </header>
 
-    <main class="frame main-content" :class="{ 'with-report': analysis.report }">
-      <template v-if="analysis.report">
-        <button class="back-button" type="button" :disabled="build.busy || analysis.busy" @click="startOver">
-          <span aria-hidden="true">←</span> Import another build
-        </button>
-        <h1 ref="reportHeading" class="sr-only" tabindex="-1">Damage report</h1>
-        <DamageReport />
+    <main class="frame main-content" :class="{ 'with-report': hasReport }">
+      <template v-if="hasReport">
+        <div class="report-actions">
+          <button class="back-button" type="button" :disabled="busy" @click="startOver">
+            <span aria-hidden="true">←</span> Start over
+          </button>
+          <button
+            ref="addButton"
+            class="button button-primary"
+            type="button"
+            :aria-expanded="adding"
+            :disabled="busy"
+            @click="adding ? cancelImport() : openImport()"
+          >{{ analysis.builds.length > 1 ? 'Add another build' : 'Compare another build' }}</button>
+        </div>
+        <h1 ref="reportHeading" class="sr-only" tabindex="-1">{{ analysis.builds.length > 1 ? 'Compare builds' : 'Damage report' }}</h1>
       </template>
 
-      <section v-else class="import-view" aria-labelledby="input-title">
-        <div class="intro">
+      <section v-if="!hasReport || adding" class="import-view" :class="{ 'comparison-import': adding }" aria-labelledby="input-title">
+        <div v-if="!hasReport" class="intro">
           <h1 id="input-title">Find what’s holding<br class="wide-break"> your damage back.</h1>
           <p>See how your main skill scales and which damage modifiers give it the biggest lift.</p>
         </div>
+        <h2 v-else id="input-title" class="sr-only">Add a build to compare</h2>
 
         <form class="import-panel panel" @submit.prevent="analyse()">
           <label for="build-input">Import a Path of Building 2 build</label>
@@ -85,14 +124,15 @@ async function startOver() {
           />
           <p id="input-help" class="field-help">From poe.ninja, use the character page’s <strong>Import Code for Path of Building</strong>.</p>
           <div class="import-actions">
-            <button type="submit" class="button button-primary" :disabled="build.busy || !build.input.trim()">
-              Analyse build <span aria-hidden="true">→</span>
+            <button type="submit" class="button button-primary" :disabled="busy || !build.input.trim()">
+              {{ adding ? 'Add to comparison' : 'Analyse build' }} <span aria-hidden="true">→</span>
             </button>
-            <button type="button" class="button button-subtle" :disabled="build.busy" @click="analyse(true)">
-              Try the Fireball example
+            <button type="button" class="button button-subtle" :disabled="busy" @click="analyse(true)">
+              {{ adding ? 'Add the Fireball example' : 'Try the Fireball example' }}
             </button>
+            <button v-if="adding" type="button" class="button button-subtle" :disabled="busy" @click="cancelImport">Cancel</button>
           </div>
-          <p v-if="build.error || analysis.error" role="alert" class="error">{{ build.error || analysis.error }}</p>
+          <p v-if="importError" role="alert" class="error">{{ importError }}</p>
         </form>
 
         <p class="engine-status" role="status">
@@ -101,6 +141,8 @@ async function startOver() {
             analysis.error ? 'Engine unavailable' : 'Preparing Path of Building…' }}
         </p>
       </section>
+
+      <BuildComparison v-if="hasReport" ref="comparison" :importing="build.busy" />
     </main>
 
     <footer class="site-footer">

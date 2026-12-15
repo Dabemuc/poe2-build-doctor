@@ -1,16 +1,36 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { layerLabels, type EnemyPreset, type ProbeId } from '../shared/analysis'
+import { computed, useId } from 'vue'
+import { layerLabels, type AnalysisReport, type EnemyPreset, type LayerId, type ProbeId } from '../shared/analysis'
 import advice from './advice.v1.json'
-import { useAnalysisStore } from './analysis-store'
 import CharacterGear from './CharacterGear.vue'
 import DamageLayers from './DamageLayers.vue'
+import EnemyPresetControls from './EnemyPresetControls.vue'
 
-const analysis = useAnalysisStore()
-const report = computed(() => analysis.report)
+type ReportPanel = 'assumptions' | 'unsupported'
+
+const props = defineProps<{
+  report: AnalysisReport
+  busy: boolean
+  comparison?: {
+    index: number
+    baseline: number
+    layerIds: readonly LayerId[]
+    expanded: ReadonlySet<LayerId>
+    panels: Readonly<Record<ReportPanel, boolean>>
+    probeIds: readonly ProbeId[]
+    probeScale: number
+  }
+}>()
+const emit = defineEmits<{
+  changePreset: [preset: EnemyPreset]
+  changeSkill: [group: number]
+  remove: []
+  toggleLayer: [id: LayerId]
+  togglePanel: [panel: ReportPanel]
+}>()
+const idPrefix = useId()
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-const dpsNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-const percent = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero', maximumFractionDigits: 2 })
+const signed = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero', maximumFractionDigits: 2 })
 const probeLayers: Record<ProbeId, keyof typeof advice> = {
   increased: 'increased',
   more: 'more',
@@ -21,63 +41,95 @@ const probeLayers: Record<ProbeId, keyof typeof advice> = {
   accuracy: 'accuracy',
 }
 
-const biggestGain = computed(() => Math.max(0.01, ...report.value?.probes.map(({ gain }) => Math.abs(gain)) ?? []))
-const flaggedLayers = computed(() => Array.from(new Set(report.value?.outliers.map((id) => probeLayers[id]) ?? [])))
-
-function changePreset(preset: EnemyPreset) {
-  void analysis.recalculate({ ...analysis.config, preset })
+const probeNames: Record<ProbeId, string> = {
+  increased: 'Increased damage',
+  more: 'More damage',
+  speed: 'Attack and cast speed',
+  'crit-chance': 'Critical hit chance',
+  'crit-bonus': 'Critical damage bonus',
+  penetration: 'Resistance penetration',
+  accuracy: 'Accuracy rating',
 }
+const probes = computed(() => {
+  if (!props.comparison) return props.report.probes
+  const byId = new Map(props.report.probes.map((probe) => [probe.id, probe]))
+  return props.comparison.probeIds.map((id) => byId.get(id) ?? { id, modifier: probeNames[id], gain: undefined })
+})
+const biggestGain = computed(() => props.comparison?.probeScale ??
+  Math.max(0.01, ...props.report.probes.map(({ gain }) => Math.abs(gain))))
+const flaggedLayers = computed(() => Array.from(new Set(props.report.outliers.map((id) => probeLayers[id]))))
+
+const delta = computed(() => {
+  const baseline = props.comparison?.baseline ?? 0
+  return props.report.dps - baseline
+})
 
 function changeSkill(event: Event) {
   if (event.target instanceof HTMLSelectElement) {
-    void analysis.recalculate({ ...analysis.config, group: Number(event.target.value) })
+    emit('changeSkill', Number(event.target.value))
+  }
+}
+
+function togglePanel(event: MouseEvent, panel: ReportPanel) {
+  if (props.comparison) {
+    event.preventDefault()
+    emit('togglePanel', panel)
   }
 }
 </script>
 
 <template>
-  <div v-if="report" class="damage-report" :aria-busy="analysis.busy">
+  <div class="damage-report">
     <div class="report-hero panel">
+      <div v-if="comparison" class="comparison-build-tools">
+        <span>{{ comparison.index === 0 ? 'Baseline' : `Build ${comparison.index + 1}` }}</span>
+        <button
+          type="button"
+          class="button button-subtle"
+          :disabled="busy"
+          :aria-label="`Remove build ${comparison.index + 1}`"
+          @click="emit('remove')"
+        >Remove</button>
+      </div>
       <div class="report-summary">
         <h2>{{ report.skill }} {{ report.character.ascendancy || report.character.className }} · Level {{ report.character.level }}</h2>
-        <p v-if="report.dps > 0" class="dps-number">{{ dpsNumber.format(report.dps) }} <span>hit DPS</span></p>
+        <p v-if="report.dps > 0" class="dps-number">{{ number.format(report.dps) }} <span>hit DPS</span></p>
+        <p v-else-if="comparison" class="dps-number">0 <span>hit DPS</span></p>
         <p v-else class="no-damage">PoB returned no hit DPS for this skill.</p>
+        <p v-if="comparison && comparison.index > 0" class="comparison-delta" :class="{ gain: delta > 0, loss: delta < 0 }">
+          {{ comparison.baseline > 0 ? `${signed.format(delta / comparison.baseline * 100)}%` : `${signed.format(delta)} DPS` }} vs baseline
+        </p>
       </div>
       <div class="report-controls">
-        <fieldset :disabled="analysis.busy">
-          <legend>Enemy preset</legend>
-          <div class="segmented">
-            <button type="button" :aria-pressed="analysis.config.preset === 'boss'" @click="changePreset('boss')">Boss</button>
-            <button type="button" :aria-pressed="analysis.config.preset === 'map'" @click="changePreset('map')">Map mob</button>
-          </div>
-        </fieldset>
-        <label v-if="report.choices.length" for="main-skill">
+        <EnemyPresetControls v-if="!comparison" :preset="report.config.preset" :disabled="busy" @change="emit('changePreset', $event)" />
+        <label v-if="report.choices.length" :for="`${idPrefix}-main-skill`">
           Main skill
-          <select id="main-skill" :value="report.selectedGroup" :disabled="analysis.busy" @change="changeSkill">
+          <select :id="`${idPrefix}-main-skill`" :value="report.selectedGroup" :disabled="busy" @change="changeSkill">
             <option v-for="group in report.choices" :key="group.id" :value="group.id">{{ group.name }}</option>
           </select>
         </label>
       </div>
     </div>
 
-    <p v-if="analysis.busy" class="update-message" role="status">Recalculating…</p>
-    <p v-if="analysis.error" class="error" role="alert">{{ analysis.error }}</p>
-
     <CharacterGear :character="report.character" />
 
-    <div v-if="report.dps > 0" class="report-columns">
-      <DamageLayers :report="report" />
+    <div v-if="report.dps > 0 || comparison" class="report-columns">
+      <DamageLayers :report="report" :comparison="comparison" @toggle="emit('toggleLayer', $event)" />
 
-      <section class="panel report-panel" aria-labelledby="probes-title">
-        <h2 id="probes-title">Damage sensitivity</h2>
-        <p class="section-description">Change in hit DPS when each modifier is added on its own. Test sizes vary.</p>
-        <ol class="probe-list">
-          <li v-for="probe in report.probes" :key="probe.id" class="probe-row">
+      <section class="panel report-panel sensitivity-panel" :aria-labelledby="`${idPrefix}-probes`">
+        <header>
+          <h2 :id="`${idPrefix}-probes`">Damage sensitivity</h2>
+          <p v-if="!report.probes.length" class="section-description">No hit damage for this skill.</p>
+          <p v-else class="section-description">Change in hit DPS when each modifier is added on its own. Test sizes vary.</p>
+        </header>
+        <ol v-if="probes.length" class="probe-list">
+          <li v-for="probe in probes" :key="probe.id" class="probe-row">
             <div class="probe-result">
               <span>{{ probe.modifier }}</span>
-              <strong :class="{ penalty: probe.gain < 0 }">{{ percent.format(probe.gain) }}%</strong>
+              <strong v-if="probe.gain != null" :class="{ penalty: probe.gain < 0 }">{{ signed.format(probe.gain) }}%</strong>
+              <span v-else class="probe-unavailable" aria-label="Not applicable">—</span>
             </div>
-            <div class="probe-track" aria-hidden="true">
+            <div v-if="probe.gain != null" class="probe-track" aria-hidden="true">
               <span :class="{ penalty: probe.gain < 0 }" :style="{ width: `${100 * Math.abs(probe.gain) / biggestGain}%` }" />
             </div>
           </li>
@@ -85,19 +137,22 @@ function changeSkill(event: Event) {
       </section>
     </div>
 
-    <section v-if="flaggedLayers.length" class="panel report-panel advice-panel" aria-labelledby="advice-title">
-      <h2 id="advice-title">Layers to investigate</h2>
-      <p class="section-description">These tests gained more than twice the median DPS change.</p>
-      <div class="advice-list">
-        <article v-for="id in flaggedLayers" :key="id">
-          <h3>{{ layerLabels[id] }}</h3>
-          <p>{{ advice[id] }}</p>
-        </article>
-      </div>
+    <section v-if="flaggedLayers.length || comparison" class="panel report-panel advice-panel" :aria-labelledby="`${idPrefix}-advice`">
+      <h2 :id="`${idPrefix}-advice`">Layers to investigate</h2>
+      <p v-if="!flaggedLayers.length" class="section-description">No layers flagged for this skill.</p>
+      <template v-else>
+        <p class="section-description">These tests gained more than twice the median DPS change.</p>
+        <div class="advice-list">
+          <article v-for="id in flaggedLayers" :key="id">
+            <h3>{{ layerLabels[id] }}</h3>
+            <p>{{ advice[id] }}</p>
+          </article>
+        </div>
+      </template>
     </section>
 
-    <details class="panel report-details">
-      <summary>Calculation assumptions</summary>
+    <details class="panel report-details assumptions-panel" :open="comparison?.panels.assumptions || undefined">
+      <summary @click="togglePanel($event, 'assumptions')">Calculation assumptions</summary>
       <div class="details-body">
         <dl class="assumptions-list">
           <div><dt>Enemy</dt><dd>{{ report.config.preset === 'boss' ? 'Standard boss' : 'Normal map monster' }}</dd></div>
@@ -111,8 +166,8 @@ function changeSkill(event: Event) {
       </div>
     </details>
 
-    <details class="panel report-details">
-      <summary>Unsupported modifiers <span class="mod-count">{{ report.unsupported.length }}</span></summary>
+    <details class="panel report-details unsupported-panel" :open="comparison?.panels.unsupported || undefined">
+      <summary @click="togglePanel($event, 'unsupported')">Unsupported modifiers <span class="mod-count">{{ report.unsupported.length }}</span></summary>
       <div class="details-body">
         <p v-if="!report.unsupported.length">PoB flagged no unsupported modifiers on equipped items or allocated passives.</p>
         <template v-else>

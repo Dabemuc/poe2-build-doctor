@@ -1,4 +1,4 @@
-import type { BreakdownUnit, DamageStage, DamageUnit, LayerId } from '../shared/analysis'
+import type { BreakdownUnit, DamageSnapshot, DamageStage, DamageUnit, LayerId } from '../shared/analysis'
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const signed = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
@@ -7,6 +7,12 @@ export const damageUnits: Record<DamageUnit, string> = {
   hit: '/ hit',
   attempt: '/ attempt',
   dps: 'DPS',
+}
+
+export function reportStage(report: DamageSnapshot, id: LayerId) {
+  const stage = report.damageStages[id]
+  if (id === 'accuracy' && !report.attack && stage?.factor === 1) return
+  return stage
 }
 
 export function formatLayerValue(value: number, unit: BreakdownUnit = 'number') {

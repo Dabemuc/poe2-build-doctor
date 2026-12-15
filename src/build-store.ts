@@ -4,7 +4,6 @@ import { isBuildCode, ninjaExportInstructions, parseBuildLink } from '../shared/
 
 export const useBuildStore = defineStore('build', () => {
   const input = ref('')
-  const name = ref('Imported build')
   const error = ref('')
   const busy = ref(false)
 
@@ -25,5 +24,5 @@ export const useBuildStore = defineStore('build', () => {
     throw new Error(typeof body.error === 'string' ? body.error : 'Could not import that link. Try pasting the PoB code.')
   }
 
-  return { input, name, error, busy, resolveCode }
+  return { input, error, busy, resolveCode }
 })
