@@ -55,7 +55,14 @@ for (const patch of syntaxPatch.split(/(?=^--- a\/)/m).filter(Boolean)) {
 const sourceZip = zipSync(files, { level: 0, mtime: new Date(2000, 0, 1) })
 const bundle = await emit('pob', 'bundle', sourceZip)
 const wasm = await emit('lua', 'wasm', await readFile('node_modules/wasmoon/dist/glue.wasm'))
-await writeFile(join(destination, 'pob-license.txt'), files['LICENSE.md'])
+const notices = [
+  ['Path of Building 2', files['LICENSE.md']],
+  ['Wasmoon', await readFile('node_modules/wasmoon/LICENSE')],
+  ['fflate', await readFile('node_modules/fflate/LICENSE')],
+]
+await writeFile(join(destination, 'engine-licenses.txt'), notices
+  .map(([project, license]) => `${project}\n\n${license}`)
+  .join('\n\n'))
 await writeFile(join(destination, 'manifest.json'), JSON.stringify({ version, wasm, bundle }) + '\n')
 
 for (const filename of await readdir(destination)) {

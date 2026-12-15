@@ -27,7 +27,7 @@ export interface DamageSnapshot {
   penetrationType?: 'Fire' | 'Cold' | 'Lightning' | 'Chaos'
   layers: Partial<Record<LayerId, number | null>>
   assumptions: { enemyLevel: number; armour: number; evasion: number }
-  unsupported: { item: string; slot: string; text: string }[]
+  unsupported: { source: string; text: string }[]
 }
 
 export interface ProbeResult {

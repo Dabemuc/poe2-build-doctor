@@ -39,7 +39,7 @@ app.get('/api/build', async (context) => {
   const cacheUrl = new URL('/api/build', context.req.url)
   cacheUrl.searchParams.set('url', link.url.href)
   const key = new Request(cacheUrl)
-  const cache = caches.default
+  const cache = await caches.open('poe2-build-links-v1')
   const cached = await cache.match(key).catch(() => undefined)
   if (cached) return cached
 

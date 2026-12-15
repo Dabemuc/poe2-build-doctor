@@ -61,19 +61,27 @@ local function skillChoices(env)
 	return choices
 end
 
-local function unparsedItemMods(env)
+local function unparsedMods(env)
 	local mods = array()
 	for slot, item in pairs(env.player.itemList) do
 		for _, list in ipairs(modifierLists) do
 			for _, line in ipairs(item[list] or {}) do
 				if line.extra and line.line and item:GetModLineVariantCount(line) > 0 then
-					table.insert(mods, { item = StripEscapes(item.name), slot = slot, text = StripEscapes(line.line) })
+					table.insert(mods, { source = slot .. " · " .. StripEscapes(item.name), text = StripEscapes(line.line) })
 				end
 			end
 		end
 	end
+	for _, node in pairs(env.allocNodes) do
+		for index, mod in ipairs(node.mods or {}) do
+			local line = node.sd and node.sd[index]
+			if line and line:match("%S") and not mod.isVariantName and (mod.extra or not mod.list) then
+				table.insert(mods, { source = "Passive · " .. StripEscapes(node.dn), text = StripEscapes(line) })
+			end
+		end
+	end
 	table.sort(mods, function(a, b)
-		if a.slot ~= b.slot then return a.slot < b.slot end
+		if a.source ~= b.source then return a.source < b.source end
 		return a.text < b.text
 	end)
 	return mods
@@ -140,6 +148,7 @@ function doctorConfigure(preset, group)
 	-- manual checkboxes cannot change the comparison between the presets.
 	local config = tab:CreateConfigSet(tab.activeConfigSetId, "Build Doctor")
 	config.input.enemyIsBoss = presets[preset]
+	build.partyTab = new("PartyTab"):PartyTab(build)
 	tab:SetActiveConfigSet(config.id, false, true)
 end
 
@@ -193,7 +202,7 @@ function doctorReport()
 			armour = enemyDB:Override(nil, "Armour") or calcLib.val(enemyDB, "Armour"),
 			evasion = calcLib.val(enemyDB, "Evasion"),
 		},
-		unsupported = unparsedItemMods(env),
+		unsupported = unparsedMods(env),
 	}, { keyorder = {} })
 end
 

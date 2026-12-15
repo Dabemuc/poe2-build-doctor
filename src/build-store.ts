@@ -17,9 +17,12 @@ export const useBuildStore = defineStore('build', () => {
 
     const query = new URLSearchParams({ url: link.url.href })
     const response = await fetch(`/api/build?${query}`)
-    const body = await response.json().catch(() => ({}))
+    const data = await response.json().catch(() => null)
+    const body = data && typeof data === 'object'
+      ? data as { code?: unknown; error?: unknown }
+      : {}
     if (response.ok && typeof body.code === 'string' && isBuildCode(body.code)) return body.code
-    throw new Error(body.error || 'Could not import that link. Try pasting the PoB code.')
+    throw new Error(typeof body.error === 'string' ? body.error : 'Could not import that link. Try pasting the PoB code.')
   }
 
   return { input, name, error, busy, resolveCode }
