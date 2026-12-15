@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "poe2-build-doctor",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-12-15",
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/api/*"]
+  }
+}

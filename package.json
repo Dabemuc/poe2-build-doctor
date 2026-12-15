@@ -8,7 +8,11 @@
   },
   "scripts": {
     "engine:build": "node scripts/build-engine.mjs",
-    "engine:smoke": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/smoke-engine.mjs"
+    "engine:smoke": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/smoke-engine.mjs",
+    "dev": "npm run engine:build && vite --host 127.0.0.1",
+    "build": "npm run engine:build && vite build",
+    "preview": "wrangler dev --ip 127.0.0.1",
+    "check": "vue-tsc --noEmit"
   },
   "dependencies": {
     "comlink": "^4.4.2",
@@ -19,7 +23,6 @@
     "wasmoon": "1.16.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.3",
     "@cloudflare/workers-types": "^5.20261214.1",
     "@types/node": "^22.0.0",
     "@vitejs/plugin-vue": "^6.1.1",
