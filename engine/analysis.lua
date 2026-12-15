@@ -61,6 +61,34 @@ local function skillChoices(env)
 	return choices
 end
 
+local function characterOverview(env)
+	local gear = array()
+	local itemsTab = build.itemsTab
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		local item = itemsTab.items[slot.selItemId]
+		if item and not slot.inactive and (not slot.nodeId or env.allocNodes[slot.nodeId])
+			and (not slot.parentSlot or itemsTab.items[slot.parentSlot.selItemId]) then
+			local name = StripEscapes(item.title or item.name)
+			local base = item.baseName and StripEscapes(item.baseName)
+			table.insert(gear, {
+				slot = StripEscapes(slot.label or slot.slotName),
+				name = name,
+				base = base ~= name and base or nil,
+				rarity = item.rarity,
+				weaponSet = slot.weaponSet,
+			})
+		end
+	end
+	local spec = env.spec
+	return {
+		className = spec.curClassName,
+		ascendancy = spec.curAscendClassId ~= 0 and spec.curAscendClassName or nil,
+		alternateAscendancy = spec.curSecondaryAscendClassName ~= "None" and spec.curSecondaryAscendClassName or nil,
+		weaponSet = env.weaponSet,
+		gear = gear,
+	}
+end
+
 local function unparsedMods(env)
 	local mods = array()
 	for slot, item in pairs(env.player.itemList) do
@@ -181,6 +209,7 @@ function doctorReport()
 	return json.encode({
 		dps = output.TotalDPS or 0,
 		skill = skillName(env.player.mainSkill),
+		character = characterOverview(env),
 		selectedGroup = env.mainSocketGroup,
 		choices = skillChoices(env),
 		attack = attack,

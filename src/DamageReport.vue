@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { layerLabels, type EnemyPreset, type LayerId, type ProbeId } from '../shared/analysis'
 import advice from './advice.v1.json'
 import { useAnalysisStore } from './analysis-store'
+import CharacterGear from './CharacterGear.vue'
 
 const analysis = useAnalysisStore()
 const report = computed(() => analysis.report)
@@ -80,6 +81,8 @@ function changeSkill(event: Event) {
 
     <p v-if="analysis.busy" class="update-message" role="status">Recalculating…</p>
     <p v-if="analysis.error" class="error" role="alert">{{ analysis.error }}</p>
+
+    <CharacterGear :character="report.character" />
 
     <div v-if="report.dps > 0" class="report-columns">
       <section class="panel report-panel" aria-labelledby="layers-title">

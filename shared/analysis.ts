@@ -17,9 +17,26 @@ export interface CalculationConfig {
   group?: number
 }
 
+export interface EquippedItem {
+  slot: string
+  name: string
+  base?: string
+  rarity: string
+  weaponSet?: number
+}
+
+export interface CharacterOverview {
+  className: string
+  ascendancy?: string
+  alternateAscendancy?: string
+  weaponSet: number
+  gear: EquippedItem[]
+}
+
 export interface DamageSnapshot {
   dps: number
   skill: string
+  character: CharacterOverview
   attack: boolean
   totem: boolean
   selectedGroup: number

@@ -53,6 +53,13 @@ try {
       }
       assert(Math.abs(actual - expected) <= expected * 0.0001, `${fixture.name}: ${actual} vs native ${expected}`)
       const report = runtime.analyse({ preset: 'boss' })
+      assert(report.character.className, 'The report should identify the character class')
+      if (filename === 'crit.build.json') {
+        assert.deepEqual(report.character.gear, [{
+          slot: 'Weapon 1', name: 'Lifesprig', base: 'Attuned Wand', rarity: 'UNIQUE', weaponSet: 1,
+        }])
+      }
+      if (filename === 'spell.build.json') assert.deepEqual(report.character.gear, [])
       assert(report.dps > 0 && report.layers.base > 0, `Missing hit data for ${fixture.name}`)
       assert(report.probes.some(({ id, gain }) => id === 'more' && gain > 0))
       assert.equal(report.probes.some(({ id }) => id === 'accuracy'), report.attack)
