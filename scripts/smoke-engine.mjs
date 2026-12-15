@@ -76,9 +76,13 @@ try {
       }
       assert(report.character.className, 'The report should identify the character class')
       if (filename === 'crit.build.json') {
-        assert.deepEqual(report.character.gear, [{
-          slot: 'Weapon 1', name: 'Lifesprig', base: 'Attuned Wand', rarity: 'UNIQUE', weaponSet: 1,
-        }])
+        assert.equal(report.character.gear.length, 1)
+        const { slotId, name, base, rarity, weaponSet, details } = report.character.gear[0]
+        assert.deepEqual({ slotId, name, base, rarity, weaponSet }, {
+          slotId: 'Weapon 1', name: 'Lifesprig', base: 'Attuned Wand', rarity: 'UNIQUE', weaponSet: 1,
+        })
+        assert.equal(details.category, 'Wand')
+        assert(details.modifiers.some(({ lines }) => lines.some(({ text }) => text === '10% increased Cast Speed')))
         // Add a gear mod and a path from Ranger's Evasion start to +10% Damage.
         const damagePath = '50459,13828,1140,15507,48401,10909,16489,48568,26786,42250,16484,18923,61976,2200'
         const withSources = decodeBuildCode(fixture.code)

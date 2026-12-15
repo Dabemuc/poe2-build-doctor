@@ -2,6 +2,14 @@ local json = require("dkjson")
 local damageBreakdown = require("damage-breakdown")
 local damageFlow = require("damage-flow")
 local modifierLists = { "implicitModLines", "explicitModLines", "enchantModLines", "runeModLines", "classRequirementModLines" }
+local itemModGroups = {
+	{ "Effects", "buffModLines" },
+	{ "Enchantments", "enchantModLines" },
+	{ "Runes and socketed items", "runeModLines" },
+	{ "Implicit modifiers", "implicitModLines" },
+	{ "Explicit modifiers", "explicitModLines" },
+	{ "Class requirements", "classRequirementModLines" },
+}
 local presets = { boss = "Boss", map = "None" }
 
 -- Preserve the exact effective resistance and damage taken factors that PoB
@@ -69,6 +77,81 @@ local function skillChoices(env)
 	return choices
 end
 
+local function itemProperties(item, slot)
+	local properties = array()
+	local function add(label, value, suffix)
+		if value and value ~= 0 then
+			table.insert(properties, { label = label, value = tostring(value) .. (suffix or "") })
+		end
+	end
+	add("Quality", item.quality, "%")
+	local weapon = item.weaponData and item.weaponData[slot.slotNum or 1]
+	if weapon then
+		for _, kind in ipairs(damageFlow.damageTypes) do
+			local min, max = weapon[kind .. "Min"], weapon[kind .. "Max"]
+			if min and max then add(kind .. " damage", min .. "–" .. max) end
+		end
+		add("Critical hit chance", weapon.CritChance, "%")
+		add("Attacks per second", weapon.AttackRate)
+		if weapon.TotalDPS then add("Weapon DPS", round(weapon.TotalDPS, 1)) end
+	elseif item.armourData and item.base and item.base.armour then
+		local level = build.characterLevel
+		add("Armour", item:GetArmourDataValue("Armour", level))
+		add("Evasion rating", item:GetArmourDataValue("Evasion", level))
+		add("Energy shield", item:GetArmourDataValue("EnergyShield", level))
+		add("Runic ward", item:GetArmourDataValue("Ward", level))
+		add("Block chance", item.armourData.BlockChance, "%")
+	elseif item.flaskData or item.charmData then
+		local data = item.flaskData or item.charmData
+		if data.lifeTotal then add("Life recovery", round(data.lifeTotal)) end
+		if data.manaTotal then add("Mana recovery", round(data.manaTotal)) end
+		add("Duration", data.duration, " s")
+		if data.chargesUsed and data.chargesMax then
+			add("Charges per use", data.chargesUsed .. " / " .. data.chargesMax)
+		end
+	end
+	add("Spirit", item.spiritValue)
+	add("Charm slots", item.charmLimit)
+	add("Item level", item.itemLevel)
+	return properties
+end
+
+local function itemDetails(item, slot)
+	local requirements, modifiers, status = array(), array(), array()
+	local req = item.requirements or {}
+	if req.level and req.level > 0 then table.insert(requirements, "Level " .. req.level) end
+	for _, entry in ipairs({
+		{ "Str", req.strMod or req.str }, { "Dex", req.dexMod or req.dex }, { "Int", req.intMod or req.int },
+	}) do
+		if entry[2] and entry[2] > 0 then table.insert(requirements, entry[2] .. " " .. entry[1]) end
+	end
+	for _, group in ipairs(itemModGroups) do
+		local lines = array()
+		for _, line in ipairs(item[group[2]] or {}) do
+			local count = item:GetModLineVariantCount(line)
+			local text = count > 0 and itemLib.formatModLine(line, false, true)
+			if text then
+				for _ = 1, count do
+					table.insert(lines, { text = StripEscapes(text), unsupported = line.extra and true or nil })
+				end
+			end
+		end
+		if #lines > 0 then table.insert(modifiers, { label = group[1], lines = lines }) end
+	end
+	if item.mirrored then table.insert(status, "Mirrored") end
+	if item.sanctified then table.insert(status, "Sanctified") end
+	if item.corrupted or item.doubleCorrupted then
+		table.insert(status, item.doubleCorrupted and "Twice corrupted" or "Corrupted")
+	end
+	return {
+		category = item.base and item.base.type or nil,
+		properties = itemProperties(item, slot),
+		requirements = requirements,
+		modifiers = modifiers,
+		status = status,
+	}
+end
+
 local function characterOverview(env)
 	local gear = array()
 	local itemsTab = build.itemsTab
@@ -79,11 +162,14 @@ local function characterOverview(env)
 			local name = StripEscapes(item.title or item.name)
 			local base = item.baseName and StripEscapes(item.baseName)
 			table.insert(gear, {
+				slotId = slot.slotName,
 				slot = StripEscapes(slot.label or slot.slotName),
 				name = name,
 				base = base ~= name and base or nil,
 				rarity = item.rarity,
 				weaponSet = slot.weaponSet,
+				socket = (slot.nodeId or slot.parentSlot) and true or nil,
+				details = itemDetails(item, slot),
 			})
 		end
 	end

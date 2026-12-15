@@ -20,11 +20,20 @@ export interface CalculationConfig {
 }
 
 export interface EquippedItem {
+  slotId: string
   slot: string
   name: string
   base?: string
   rarity: string
   weaponSet?: number
+  socket?: boolean
+  details: {
+    category?: string
+    properties: { label: string; value: string }[]
+    requirements: string[]
+    modifiers: { label: string; lines: { text: string; unsupported?: boolean }[] }[]
+    status: string[]
+  }
 }
 
 export interface CharacterOverview {
