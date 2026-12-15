@@ -19,9 +19,11 @@ if doctorCompress then
 end
 
 function doctorLoadXml(xml, name)
-	assert(xml:find("<PathOfBuilding", 1, true), "Invalid PoB build XML")
+	local doc = require("xml").ParseXML(xml)
+	assert(doc and doc[1] and doc[1].elem == "PathOfBuilding2", "Invalid PoB2 build XML")
+	__mainObject__.promptMsg = nil
 	loadBuildFromXML(xml, name)
-	assert(build.calcsTab.mainOutput, "PoB could not calculate this build")
+	assert(not __mainObject__.promptMsg and build.calcsTab.mainOutput, "PoB could not calculate this build")
 end
 
 function doctorDps()

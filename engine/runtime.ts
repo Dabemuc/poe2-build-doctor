@@ -1,5 +1,6 @@
 import { decompressSync, gzipSync, strFromU8, unzipSync, zlibSync } from 'fflate'
 import { LuaFactory } from 'wasmoon'
+import { isBuildCode } from '../shared/build-input.ts'
 
 export interface EngineManifest {
   version: string
@@ -28,7 +29,21 @@ function compress(value: string, method: 'inflate' | 'gzip' | 'deflate') {
 }
 
 export function decodeBuildCode(code: string): string {
-  return strFromU8(decompressSync(bytesFromBase64(code.trim().replaceAll('-', '+').replaceAll('_', '/'))))
+  const value = code.trim()
+  if (!isBuildCode(value)) throw new Error('This is not a valid Path of Building code.')
+
+  const maxXmlLength = 8 * 1024 * 1024
+  let xml: string
+  try {
+    const bytes = bytesFromBase64(value.replaceAll('-', '+').replaceAll('_', '/'))
+    xml = strFromU8(decompressSync(bytes, { out: new Uint8Array(maxXmlLength) }))
+  } catch {
+    throw new Error('The Path of Building code could not be decoded.')
+  }
+  if (!/^(?:<\?xml[^?]*\?>\s*)?<PathOfBuilding2(?:\s[^>]*)?>[\s\S]*<\/PathOfBuilding2>\s*$/.test(xml.trim())) {
+    throw new Error('Export a build from Path of Building 2 and paste its code here.')
+  }
+  return xml
 }
 
 export async function createRuntime(wasmUrl: string, sourceZip: Uint8Array) {

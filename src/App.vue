@@ -1,31 +1,35 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import fixture from '../fixtures/spell.build.json'
+import { useBuildStore } from './build-store'
 import { engine } from './engine-client'
 
+const build = useBuildStore()
 const version = ref('')
-const error = ref('')
 const dps = ref<number>()
-const busy = ref(false)
 
-onMounted(async () => {
-  try {
-    version.value = await engine.init()
-  } catch (cause) {
-    error.value = String(cause)
-  }
+onMounted(() => {
+  engine.init().then((value) => { version.value = value }).catch(() => {
+    build.error = 'Could not start Path of Building. Submit a build to retry.'
+  })
 })
 
-async function runExample() {
-  busy.value = true
-  error.value = ''
+async function analyse(example = false) {
+  if (build.busy) return
+  build.busy = true
+  build.error = ''
+  dps.value = undefined
   try {
-    await engine.loadBuild(fixture.code, fixture.name)
-    dps.value = (await engine.calc()).dps
-  } catch (cause) {
-    error.value = String(cause)
+    const code = example ? fixture.code : await build.resolveCode()
+    build.name = example ? fixture.name : 'Imported build'
+    await engine.loadBuild(code, build.name)
+    const result = await engine.calc()
+    version.value = result.version
+    dps.value = result.dps
+  } catch (error) {
+    build.error = error instanceof Error ? error.message : 'The build could not be analysed.'
   } finally {
-    busy.value = false
+    build.busy = false
   }
 }
 </script>
@@ -33,9 +37,14 @@ async function runExample() {
 <template>
   <main>
     <h1>PoE2 Build Doctor</h1>
-    <p>{{ version ? `Path of Building ${version}` : 'Preparing Path of Building…' }}</p>
-    <button :disabled="busy || !version" @click="runExample">Analyse Fireball example</button>
-    <p v-if="dps !== undefined" role="status">{{ dps.toFixed(2) }} hit DPS</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <form @submit.prevent="analyse()">
+      <label for="build-input">Path of Building 2 code or pobb.in link</label>
+      <textarea id="build-input" v-model="build.input" rows="5" spellcheck="false" :disabled="build.busy" />
+      <button type="submit" :disabled="build.busy || !build.input.trim()">Analyse build</button>
+      <button type="button" :disabled="build.busy" @click="analyse(true)">Analyse Fireball example</button>
+    </form>
+    <p role="status">{{ build.busy ? 'Analysing build…' : version ? `Path of Building ${version}` : 'Preparing Path of Building…' }}</p>
+    <p v-if="dps !== undefined">{{ dps.toFixed(2) }} hit DPS</p>
+    <p v-if="build.error" role="alert">{{ build.error }}</p>
   </main>
 </template>
