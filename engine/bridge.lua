@@ -10,11 +10,11 @@ if doctorCompress then
 	local base64 = require("base64")
 	function Inflate(data)
 		local result = doctorCompress(base64.encode(data), "inflate")
-		return result and base64.decode(result) or nil
+		return result and result ~= "" and base64.decode(result) or nil
 	end
 	function Deflate(data, gzip)
 		local result = doctorCompress(base64.encode(data), gzip and "gzip" or "deflate")
-		return result and base64.decode(result) or nil
+		return result and result ~= "" and base64.decode(result) or nil
 	end
 end
 
@@ -31,3 +31,5 @@ function doctorDps()
 	local output = assert(build.calcsTab.mainOutput, "PoB has no calculation output")
 	return output.TotalDPS or 0
 end
+
+dofile("analysis.lua")

@@ -21,8 +21,21 @@ if mode == "generate" then
 	build.characterLevel = 75
 	build.characterLevelAutoMode = false
 	build.configTab:UpdateLevel()
-	build.skillsTab:PasteSocketGroup(name .. " 1/0  1")
+	if name == "Rolling Slam" or name == "Shockwave Totem" then
+		build.itemsTab:CreateDisplayItemFromRaw("New Item\nCultist Greathammer")
+		build.itemsTab:AddDisplayItem()
+	elseif name == "Arc" then
+		build.itemsTab:CreateDisplayItemFromRaw("Rarity: Rare\nNon-critical fixture\nRuby Ring\nNever deal Critical Hits")
+		build.itemsTab:AddDisplayItem()
+	end
+	build.skillsTab:PasteSocketGroup(name .. " 12/0  1")
+	if name == "Fireball" then
+		build.skillsTab:PasteSocketGroup("Frostbolt 12/0  1")
+	end
 	build.mainSocketGroup = 1
+	if name == "Shockwave Totem" then
+		build.skillsTab.socketGroupList[1].mainActiveSkill = 2
+	end
 	runCallback("OnFrame")
 	local file = assert(io.open(xmlPath, "w"))
 	file:write(build:SaveDB("code"))

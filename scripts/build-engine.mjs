@@ -1,13 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
+import { readFile, readdir, mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { zipSync } from 'fflate'
 
 const vendor = 'vendor/PathOfBuilding-PoE2'
 const destination = 'public/engine'
-const version = '0.26.0'
 const files = {}
 
 async function addLuaFiles(directory, prefix = '', mount = '') {
@@ -39,7 +38,9 @@ await addLuaFiles(join(vendor, 'runtime/lua'), '', 'runtime/')
 for (const path of ['manifest.xml', 'LICENSE.md']) {
   files[path] = await readFile(join(vendor, path))
 }
-for (const path of ['bridge.lua', 'compat.lua']) {
+const version = /<Version number="([^"]+)"/.exec(files['manifest.xml'].toString())?.[1]
+if (!version) throw new Error('PoB version missing from its manifest')
+for (const path of ['analysis.lua', 'bridge.lua', 'compat.lua']) {
   files[path] = await readFile(join('engine', path))
 }
 // The release uses recent LuaJIT syntax. Translate only those expressions in
@@ -47,7 +48,7 @@ for (const path of ['bridge.lua', 'compat.lua']) {
 const syntaxPatch = await readFile('engine/lua54-syntax.patch', 'utf8')
 for (const patch of syntaxPatch.split(/(?=^--- a\/)/m).filter(Boolean)) {
   const path = patch.match(/^--- a\/(.+)/)[1]
-  files[path] = execFileSync('patch', ['-s', '-F', '0', '-o', '-', join(vendor, 'src', path)], {
+  files[path] = execFileSync('patch', ['-s', '-F', '0', '-r', '/dev/null', '-o', '-', join(vendor, 'src', path)], {
     input: patch,
   })
 }
@@ -56,3 +57,10 @@ const bundle = await emit('pob', 'bundle', sourceZip)
 const wasm = await emit('lua', 'wasm', await readFile('node_modules/wasmoon/dist/glue.wasm'))
 await writeFile(join(destination, 'pob-license.txt'), files['LICENSE.md'])
 await writeFile(join(destination, 'manifest.json'), JSON.stringify({ version, wasm, bundle }) + '\n')
+
+for (const filename of await readdir(destination)) {
+  if (/^(pob-[a-f0-9]{20}\.bundle|lua-[a-f0-9]{20}\.wasm)\.gz$/.test(filename) &&
+      filename !== wasm && filename !== bundle) {
+    await unlink(join(destination, filename))
+  }
+}

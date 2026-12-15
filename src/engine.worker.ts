@@ -1,4 +1,5 @@
 import { expose } from 'comlink'
+import type { CalculationConfig } from '../shared/analysis'
 import { createRuntime, type EngineManifest } from '../engine/runtime'
 
 const engineBase = new URL('/engine/', self.location.origin)
@@ -60,9 +61,9 @@ const api = {
     const { engine } = await getEngine()
     engine.loadBuildCode(code, name)
   },
-  async calc() {
+  async calc(config: CalculationConfig = { preset: 'boss' }) {
     const { engine, version } = await getEngine()
-    return { dps: engine.dps(), version }
+    return { ...engine.analyse(config), version }
   },
 }
 

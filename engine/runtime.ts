@@ -1,5 +1,7 @@
 import { decompressSync, gzipSync, strFromU8, unzipSync, zlibSync } from 'fflate'
 import { LuaFactory } from 'wasmoon'
+import type { CalculationConfig, DamageSnapshot } from '../shared/analysis.ts'
+import { analyseDamage } from './analysis.ts'
 import { isBuildCode } from '../shared/build-input.ts'
 
 export interface EngineManifest {
@@ -24,7 +26,7 @@ function compress(value: string, method: 'inflate' | 'gzip' | 'deflate') {
     if (method === 'inflate') return bytesToBase64(decompressSync(bytes))
     return bytesToBase64(method === 'gzip' ? gzipSync(bytes) : zlibSync(bytes))
   } catch {
-    return null
+    return ''
   }
 }
 
@@ -69,6 +71,12 @@ export async function createRuntime(wasmUrl: string, sourceZip: Uint8Array) {
     },
     dps(): number {
       return lua.global.get('doctorDps')()
+    },
+    analyse(config: CalculationConfig) {
+      const start = performance.now()
+      lua.global.get('doctorConfigure')(config.preset, config.group ?? 0)
+      const snapshot: DamageSnapshot = JSON.parse(lua.global.get('doctorReport')())
+      return analyseDamage(config, snapshot, (modifier) => lua.global.get('doctorProbe')(modifier), start)
     },
     close() {
       lua.global.close()

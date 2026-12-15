@@ -1,0 +1,11 @@
+{
+  "base": "Look for a higher-damage weapon for attacks, gem levels for spells, and flat added damage that applies to the selected skill.",
+  "conversion": "Check where your damage ends up after conversion. Scale the destination damage type and look for gain-as-extra sources that match your build.",
+  "increased": "Look for applicable increased damage on passives, gear and jewels. Specific damage types and skill tags can offer larger values.",
+  "more": "Check compatible support gems and skill-specific effects for separate more-damage multipliers.",
+  "speed": "Look for attack or cast speed on gear, passives and supports. Cooldowns, resources and trigger limits can cap the gain.",
+  "crit": "Check both critical hit chance and critical damage bonus. Higher chance makes each point of bonus apply to more hits.",
+  "accuracy": "Look for accuracy on gear and passives, or mechanics that let the attack bypass evasion.",
+  "mitigation": "Look for penetration, exposure or resistance-reducing curses for the damage type you deal. Armour break helps physical hits.",
+  "taken": "Check whether your build can reliably apply a damage-taken debuff such as Shock or a relevant curse."
+}

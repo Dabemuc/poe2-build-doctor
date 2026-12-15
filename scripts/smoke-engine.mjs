@@ -46,7 +46,25 @@ try {
         expected = nativeDps(fixture)
       }
       assert(Math.abs(actual - expected) <= expected * 0.0001, `${fixture.name}: ${actual} vs native ${expected}`)
-      console.log(`${fixture.name}: WASM ${actual.toFixed(3)}, native ${expected.toFixed(3)} hit DPS`)
+      const report = runtime.analyse({ preset: 'boss' })
+      assert(report.dps > 0 && report.layers.base > 0, `Missing hit data for ${fixture.name}`)
+      assert(report.probes.some(({ id, gain }) => id === 'more' && gain > 0))
+      assert.equal(report.probes.some(({ id }) => id === 'accuracy'), report.attack)
+      if (filename === 'attack.build.json') assert.equal(report.attack, true)
+      if (filename === 'totem.build.json') assert.equal(report.totem, true)
+      if (filename === 'non-crit.build.json') {
+        assert.equal(report.layers.crit, 1)
+        assert(report.probes.filter(({ id }) => id.startsWith('crit-')).every(({ gain }) => gain === 0))
+      }
+      if (filename === 'spell.build.json') {
+        const map = runtime.analyse({ preset: 'map' })
+        assert(map.dps > report.dps)
+        assert.equal(runtime.analyse({ preset: 'boss' }).dps, report.dps, 'Probes must preserve the baseline')
+        const other = report.choices.find(({ name }) => name === 'Frostbolt')
+        assert(other, 'The fixture should offer its second socket group')
+        assert.equal(runtime.analyse({ preset: 'boss', group: other.id }).skill, 'Frostbolt')
+      }
+      console.log(`${fixture.name}: WASM ${actual.toFixed(3)}, native ${expected.toFixed(3)} hit DPS · report ${Math.round(report.calculationMs)} ms`)
     }
   } finally {
     runtime.close()
