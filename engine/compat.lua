@@ -4,6 +4,21 @@ loadstring = load
 math.pow = function(base, exponent) return base ^ exponent end
 math.atan2 = math.atan
 
+-- Item range formatting feeds back into the mod parser. LuaJIT renders
+-- integral floats without the trailing ".0" used by Lua 5.4.
+local tostring54 = tostring
+function tostring(value)
+	local text = tostring54(value)
+	if type(value) == "number" then return (text:gsub("%.0$", "")) end
+	return text
+end
+
+local running54 = coroutine.running
+function coroutine.running()
+	local thread, isMain = running54()
+	if not isMain then return thread end
+end
+
 local function uint32(value)
 	return (math.floor(value + 0.5) % 0x100000000) & 0xFFFFFFFF
 end

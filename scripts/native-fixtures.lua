@@ -24,6 +24,9 @@ if mode == "generate" then
 	if name == "Rolling Slam" or name == "Shockwave Totem" then
 		build.itemsTab:CreateDisplayItemFromRaw("New Item\nCultist Greathammer")
 		build.itemsTab:AddDisplayItem()
+	elseif name == "Bonestorm" then
+		build.itemsTab:CreateDisplayItemFromRaw("Rarity: Unique\nLifesprig\nAttuned Wand\n+3 to Level of all Spell Skills\n10% increased Cast Speed")
+		build.itemsTab:AddDisplayItem()
 	elseif name == "Arc" then
 		build.itemsTab:CreateDisplayItemFromRaw("Rarity: Rare\nNon-critical fixture\nRuby Ring\nNever deal Critical Hits")
 		build.itemsTab:AddDisplayItem()

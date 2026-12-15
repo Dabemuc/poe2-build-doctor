@@ -59,7 +59,7 @@ const api = {
   },
   async loadBuild(code: string, name: string) {
     const { engine } = await getEngine()
-    engine.loadBuildCode(code, name)
+    await engine.loadBuildCode(code, name)
   },
   async calc(config: CalculationConfig = { preset: 'boss' }) {
     const { engine, version } = await getEngine()

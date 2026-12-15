@@ -43,8 +43,8 @@ if (!version) throw new Error('PoB version missing from its manifest')
 for (const path of ['analysis.lua', 'bridge.lua', 'compat.lua']) {
   files[path] = await readFile(join('engine', path))
 }
-// The release uses recent LuaJIT syntax. Translate only those expressions in
-// the packaged copy, keeping the submodule usable for native reference runs.
+// Translate release-specific LuaJIT syntax and let catalogue loading yield
+// between items in the browser. The submodule stays usable as a native reference.
 const syntaxPatch = await readFile('engine/lua54-syntax.patch', 'utf8')
 for (const patch of syntaxPatch.split(/(?=^--- a\/)/m).filter(Boolean)) {
   const path = patch.match(/^--- a\/(.+)/)[1]

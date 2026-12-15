@@ -57,6 +57,8 @@ export async function createRuntime(wasmUrl: string, sourceZip: Uint8Array) {
   module.module.FS.chdir('/pob')
 
   const lua = await factory.createEngine({ injectObjects: false, enableProxy: false })
+  const start = performance.now()
+  lua.global.set('doctorNow', () => Math.floor(performance.now() - start))
   lua.global.set('doctorCompress', compress)
   try {
     lua.doFileSync('/pob/bridge.lua')
@@ -65,9 +67,30 @@ export async function createRuntime(wasmUrl: string, sourceZip: Uint8Array) {
     throw error
   }
 
+  const advanceCatalogue = lua.global.get('doctorAdvanceCatalogue') as () => boolean
+  let closed = false
+  let catalogueError: unknown
+  const catalogue = (async () => {
+    try {
+      while (!closed) {
+        await new Promise<void>((resume) => setTimeout(resume, 0))
+        if (closed || !advanceCatalogue()) return
+      }
+    } catch (error) {
+      catalogueError = error
+    }
+  })()
+
   return {
-    loadBuildCode(code: string, name: string) {
-      lua.global.get('doctorLoadXml')(decodeBuildCode(code), name)
+    async loadBuildCode(code: string, name: string) {
+      const xml = decodeBuildCode(code)
+      // PoB resolves default variant data against its catalogue for these
+      // rarities. Builds that use neither can calculate during catalogue boot.
+      if (/rarity:\s*(?:unique|relic)\b/i.test(xml)) {
+        await catalogue
+        if (catalogueError) throw catalogueError
+      }
+      lua.global.get('doctorLoadXml')(xml, name)
     },
     dps(): number {
       return lua.global.get('doctorDps')()
@@ -79,6 +102,7 @@ export async function createRuntime(wasmUrl: string, sourceZip: Uint8Array) {
       return analyseDamage(config, snapshot, (modifier) => lua.global.get('doctorProbe')(modifier), start)
     },
     close() {
+      closed = true
       lua.global.close()
     },
   }

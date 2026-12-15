@@ -302,12 +302,15 @@
  			if not originalBaseImplicits[line] and not existingItemImplicits[line] then
 --- a/Modules/Main.lua
 +++ b/Modules/Main.lua
+@@ -157 +157 @@
+-			for _, raw in pairs(typeList) do
++			for _, raw in pairsYield(typeList) do
 @@ -337,7 +337,7 @@
  				out:write("end)();(function()\n")
  				count = 0
  			else
 -				count += 1
-+				count = count + (1)
++				count = count + 1
  			end
  		end
  	end

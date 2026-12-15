@@ -38,7 +38,7 @@ try {
     assert(fixtures.length > 0, 'No build fixtures')
     for (const filename of fixtures) {
       const fixture = JSON.parse(await readFile(join('fixtures', filename), 'utf8'))
-      runtime.loadBuildCode(fixture.code, fixture.name)
+      await runtime.loadBuildCode(fixture.code, fixture.name)
       const actual = runtime.dps()
       let expected = fixture.nativeDps
       if (process.env.POB_NATIVE) {
