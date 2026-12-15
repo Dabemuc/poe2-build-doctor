@@ -39,7 +39,7 @@ function changeSkill(event: Event) {
   <div v-if="report" class="damage-report" :aria-busy="analysis.busy">
     <div class="report-hero panel">
       <div class="report-summary">
-        <h2>{{ report.skill }}</h2>
+        <h2>{{ report.skill }} {{ report.character.ascendancy || report.character.className }} · Level {{ report.character.level }}</h2>
         <p v-if="report.dps > 0" class="dps-number">{{ dpsNumber.format(report.dps) }} <span>hit DPS</span></p>
         <p v-else class="no-damage">PoB returned no hit DPS for this skill.</p>
       </div>

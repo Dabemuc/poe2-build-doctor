@@ -38,6 +38,7 @@ export interface EquippedItem {
 
 export interface CharacterOverview {
   className: string
+  level: number
   ascendancy?: string
   alternateAscendancy?: string
   weaponSet: number

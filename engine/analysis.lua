@@ -176,6 +176,7 @@ local function characterOverview(env)
 	local spec = env.spec
 	return {
 		className = spec.curClassName,
+		level = build.characterLevel,
 		ascendancy = spec.curAscendClassId ~= 0 and spec.curAscendClassName or nil,
 		alternateAscendancy = spec.curSecondaryAscendClassName ~= "None" and spec.curSecondaryAscendClassName or nil,
 		weaponSet = env.weaponSet,
