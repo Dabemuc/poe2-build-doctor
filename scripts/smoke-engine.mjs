@@ -124,7 +124,7 @@ try {
       skills: [{
         id: 'Metadata/Items/Gems/SkillGemBladeOfNight',
         additional_text: 'Level 13',
-        support_skills: ['Metadata/Items/Gems/SupportGemBrutalityTwo', { id: 'UnknownSupport' }],
+        support_skills: ['Metadata/Items/Gems/SupportGemBrutalityTwo', 'Metadata/Items/Gem/SupportGemImpale', { id: 'UnknownSupport' }],
       }],
       inventory_slots: [
         { inventory_id: 'Weapon1', additional_text: 'Charged Dirk\n1. 85% increased Physical Damage' },
@@ -142,6 +142,7 @@ try {
     assert.equal(imported.character.gear[0]?.base, 'Charged Dirk')
     assert.equal(imported.skill, 'Blade of Night')
     assert(imported.dps > 0 && imported.layers.conversion > 1, 'Import should apply the weapon and Brutality support')
+    assert(imported.mechanicEvidence.some(({ source, kind }) => source === 'Blade of Night · Impale' && kind === 'support'))
     await assert.rejects(() => runtime.loadPlannerFile('{"name": "Bad plan", "skills": {}}'), /Skills must be a list/)
     console.log('Build Planner: imports gear and skills, preserves notes, and validates malformed files.')
   } finally {

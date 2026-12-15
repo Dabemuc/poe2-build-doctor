@@ -210,6 +210,60 @@ local function unparsedMods(env)
 	return mods
 end
 
+local function mechanicEvidence(env)
+	local results, seen = array(), {}
+	local function add(kind, source, text, unsupported, nodeId)
+		if not text or not source then return end
+		local lower = text:lower()
+		if not (lower:find("impal") or lower:find("break.-armour") or lower:find("broken armour")
+			or lower:find("armour.-break") or lower:find("stun") or lower:find("poison")) then return end
+		local key = table.concat({ kind, source, tostring(nodeId or ""), text }, "\n")
+		if seen[key] then return end
+		seen[key] = true
+		table.insert(results, {
+			kind = kind, source = StripEscapes(source), text = StripEscapes(text),
+			nodeId = nodeId, unsupported = unsupported and true or nil,
+		})
+	end
+
+	for id, node in pairs(env.allocNodes) do
+		if env.spec.allocNodes[id] then
+			for index, text in ipairs(node.sd or {}) do
+				local mod = node.mods and node.mods[index]
+				add("passive", node.dn, text, mod and not mod.isVariantName and (mod.extra or not mod.list), id)
+			end
+		end
+	end
+	for slot, item in pairs(env.player.itemList) do
+		for _, list in ipairs(modifierLists) do
+			for _, line in ipairs(item[list] or {}) do
+				if line.line and not line.disabled and item:GetModLineVariantCount(line) > 0 then
+					add("item", slot .. " · " .. item.name, line.line, line.extra)
+				end
+			end
+		end
+	end
+	for _, skill in ipairs(env.player.activeSkillList) do
+		if not skillFlags(skill).disable then
+			local active = skillName(skill)
+			for _, effect in ipairs(skill.effectList) do
+				local gem = effect.grantedEffect
+				if gem.support then
+					add("support", active .. " · " .. gem.name, gem.description)
+				else
+					add("skill", active, gem.description)
+				end
+			end
+		end
+	end
+	table.sort(results, function(a, b)
+		if a.source ~= b.source then return a.source < b.source end
+		if a.text ~= b.text then return a.text < b.text end
+		return (a.nodeId or 0) < (b.nodeId or 0)
+	end)
+	return results
+end
+
 local function reportActor(env)
 	local player = env.player
 	if skillFlags(player.mainSkill).totem and (player.output.TotalDPS or 0) <= 0
@@ -294,6 +348,7 @@ function doctorReport()
 			evasion = calcLib.val(enemyDB, "Evasion"),
 		},
 		unsupported = unparsedMods(env),
+		mechanicEvidence = mechanicEvidence(env),
 	}, { keyorder = {} })
 end
 

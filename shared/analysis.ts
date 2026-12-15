@@ -87,6 +87,15 @@ export interface DamageSnapshot {
   layerBreakdowns: Record<LayerId, LayerSection[]>
   assumptions: { enemyLevel: number; armour: number; evasion: number }
   unsupported: { source: string; text: string }[]
+  mechanicEvidence?: MechanicEvidence[]
+}
+
+export interface MechanicEvidence {
+  source: string
+  text: string
+  kind: 'passive' | 'item' | 'skill' | 'support'
+  nodeId?: number
+  unsupported?: boolean
 }
 
 export interface ProbeResult {

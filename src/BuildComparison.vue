@@ -5,6 +5,7 @@ import { useAnalysisStore } from './analysis-store'
 import { reportStage } from './layer-format'
 import DamageReport from './DamageReport.vue'
 import EnemyPresetControls from './EnemyPresetControls.vue'
+import ComparisonInsights from './ComparisonInsights.vue'
 
 const props = defineProps<{ importing: boolean }>()
 const analysis = useAnalysisStore()
@@ -14,6 +15,7 @@ const expanded = reactive(new Set<LayerId>())
 const panels = reactive({ assumptions: false, unsupported: false })
 const canGoBack = ref(false)
 const canGoForward = ref(false)
+const insightBuildId = ref<number>()
 const comparing = computed(() => analysis.builds.length > 1)
 const disabled = computed(() => analysis.busy || props.importing)
 const baseline = computed(() => analysis.builds[0]?.report.dps ?? 0)
@@ -35,6 +37,7 @@ function refreshNavigation() {
 }
 
 function scrollToBuild(id: number) {
+  insightBuildId.value = id
   const view = scroller.value
   const column = track.value?.querySelector<HTMLElement>(`[data-build-id="${id}"]`)
   if (view && column && comparing.value) view.scrollTo({ left: column.offsetLeft, behavior: 'instant' })
@@ -93,6 +96,7 @@ defineExpose({ scrollToBuild })
     </div>
     <p v-if="analysis.busy && !importing" class="update-message" role="status">Recalculating…</p>
     <p v-if="analysis.error" class="error" role="alert">{{ analysis.error }}</p>
+    <ComparisonInsights v-if="comparing" v-model="insightBuildId" :builds="analysis.builds" />
     <div
       ref="scroller"
       :class="{ 'comparison-scroll': comparing }"
