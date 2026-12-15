@@ -1,0 +1,36 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Build native reference interpreter
+        run: |
+          git init "$RUNNER_TEMP/poe2-luajit"
+          git -C "$RUNNER_TEMP/poe2-luajit" fetch --depth 1 https://github.com/LuaJIT/LuaJIT.git b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+          git -C "$RUNNER_TEMP/poe2-luajit" checkout --detach FETCH_HEAD
+          make -C "$RUNNER_TEMP/poe2-luajit" -j2
+          git init "$RUNNER_TEMP/poe2-luautf8"
+          git -C "$RUNNER_TEMP/poe2-luautf8" fetch --depth 1 https://github.com/starwing/luautf8.git a845c5b7f89995b7e1f10e34608fd2fa37ea9d87
+          git -C "$RUNNER_TEMP/poe2-luautf8" checkout --detach FETCH_HEAD
+          cc -O2 -fPIC -shared -I"$RUNNER_TEMP/poe2-luajit/src" "$RUNNER_TEMP/poe2-luautf8/lutf8lib.c" -o "$RUNNER_TEMP/lua-utf8.so"
+      - name: Compare WASM and native PoB2
+        run: |
+          POB_NATIVE="$RUNNER_TEMP/poe2-luajit/src/luajit" LUA_CPATH="$RUNNER_TEMP/?.so;;" npm run engine:smoke
