@@ -111,17 +111,81 @@ select { display: block; width: 100%; color: #eeece5; border: 1px solid #484e58;
 .character-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.7rem 1.5rem; }
 .character-identity { display: flex; flex-wrap: wrap; gap: 0.45rem 1.5rem; margin: 0; }
 .character-identity div { display: flex; flex-wrap: wrap; gap: 0.2rem 0.45rem; }
-.character-identity dt, .gear-slot, .gear-base { color: var(--muted); font-size: 0.82rem; }
+.character-identity dt { color: var(--muted); font-size: 0.82rem; }
 .character-identity dd { margin: 0; font-size: 0.88rem; font-weight: 600; }
-.gear-group { margin-top: 1rem; }
-.gear-group h3 { margin: 0 0 0.45rem; font-size: 0.9rem; }
-.gear-group h3 small { margin-left: 0.4rem; color: var(--muted); font-weight: 400; }
-.gear-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: 0.55rem; margin: 0; padding: 0; list-style: none; }
-.gear-list li { display: flex; flex-direction: column; padding: 0.55rem 0.65rem; border: 1px solid var(--border); border-radius: 8px; overflow-wrap: anywhere; }
-.gear-name { font-size: 0.88rem; }
-.gear-unique, .gear-relic { color: #efb481; }
-.gear-rare { color: #e8cf89; }
-.gear-magic { color: #b6c7f5; }
+.equipment { width: min(100%, 38rem); margin: 1rem auto 0; }
+.equipment-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.65rem; margin-bottom: 0.65rem; }
+.equipment-controls small { color: var(--muted); }
+.equipment-slots, .utility-slots, .extra-equipment-slots { display: grid; gap: 0.4rem; }
+.equipment-slots {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-areas:
+    "main main helmet helmet off off"
+    "main main amulet amulet off off"
+    "ring-left ring-left body body ring-right ring-right"
+    "gloves gloves body body boots boots"
+    ". . belt belt ring-extra ring-extra";
+}
+.utility-slots { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 0.4rem; }
+.extra-equipment { margin-top: 0.9rem; }
+.extra-equipment h3 { margin: 0 0 0.35rem; font-size: 0.85rem; }
+.extra-equipment-slots { grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr)); }
+.gear-slot-cell { min-width: 0; }
+.gear-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.1rem;
+  width: 100%;
+  height: 100%;
+  min-height: 3.35rem;
+  padding: 0.4rem clamp(0.28rem, 1.2vw, 0.65rem);
+  border: 1px solid var(--border);
+  border-inline-start: 2px solid color-mix(in srgb, var(--item-accent, #eeece5) 55%, var(--border));
+  border-radius: 6px;
+  color: var(--item-accent, #eeece5);
+  background: #22252a;
+  text-align: left;
+}
+button.gear-slot:hover, .gear-slot[aria-expanded="true"] { border-color: var(--item-accent, var(--accent)); }
+.gear-slot:focus-visible { outline-offset: -2px; }
+.gear-slot-empty { border: 1px dashed var(--border); color: var(--muted); background: transparent; font-size: 0.75rem; }
+.gear-slot-label { color: var(--muted); font-size: 0.73rem; }
+.gear-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 0.82rem; line-height: 1.3; }
+.gear-unique, .gear-relic { --item-accent: #efb481; }
+.gear-rare { --item-accent: #e8cf89; }
+.gear-magic { --item-accent: #b6c7f5; }
+.gear-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: min(21rem, calc(100vw - 24px));
+  max-height: min(35rem, calc(100dvh - 24px));
+  overflow: auto;
+  border: 1px solid var(--item-accent, var(--border));
+  border-radius: 10px;
+  background: #191c20;
+  color: #eeece5;
+  box-shadow: 0 12px 30px #0009;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.gear-tooltip-header { position: relative; padding: 0.65rem 2.45rem 0.65rem 0.85rem; background: #23262a; color: var(--item-accent, #eeece5); }
+.gear-tooltip-header h4, .gear-tooltip-header p { margin: 0; }
+.gear-tooltip-header h4 { font-size: 1rem; }
+.gear-tooltip-header small { color: var(--muted); text-transform: capitalize; }
+.gear-tooltip-close { position: absolute; top: 0.4rem; right: 0.4rem; width: 1.8rem; height: 1.8rem; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: #eeece5; }
+.gear-properties, .gear-requirements, .gear-modifiers, .gear-status { margin: 0; padding: 0.5rem 0.85rem; border-top: 1px solid var(--border); }
+.gear-properties div { display: flex; justify-content: space-between; gap: 0.5rem; }
+.gear-properties dt, .gear-requirements span, .gear-modifiers h5 { color: var(--muted); }
+.gear-properties dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.gear-modifiers h5 { margin: 0; font-size: 0.76rem; }
+.gear-modifiers ul { list-style: none; margin: 0.2rem 0 0; padding: 0; color: #d3dcf9; }
+.gear-modifiers li + li { margin-top: 0.15rem; }
+.gear-modifiers li small, .gear-status { color: var(--negative); }
+.gear-modifiers li small { display: block; }
 .layer-list, .probe-list { margin: 0; padding: 0; list-style: none; }
 .layer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.55rem; align-items: center; min-height: 2.8rem; border-top: 1px solid #31353c; font-size: 0.88rem; list-style: none; cursor: pointer; }
 .layer-row::-webkit-details-marker { display: none; }
@@ -206,7 +270,10 @@ select { display: block; width: 100%; color: #eeece5; border: 1px solid #484e58;
 
 @media (max-width: 480px) {
   .frame { width: calc(100% - 2rem); }
-  .gear-list { grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); }
+  .utility-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .utility-slots > :first-child { grid-area: 1 / 1 / 2 / 4; }
+  .utility-slots > :last-child { grid-area: 1 / 4 / 2 / 7; }
+  .utility-slots > :not(:first-child, :last-child) { grid-column: span 2; }
   .wide-break { display: none; }
   .footer-inner { align-items: flex-start; flex-direction: column; justify-content: center; gap: 0.3rem; padding-block: 1rem; }
   .footer-inner p { margin: 0; }
