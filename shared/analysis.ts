@@ -96,10 +96,18 @@ export interface ProbeResult {
 }
 
 export interface AnalysisReport extends DamageSnapshot {
+  planner?: PlannerImport
   config: CalculationConfig
   probes: ProbeResult[]
   outliers: ProbeId[]
   calculationMs: number
+}
+
+export interface PlannerImport {
+  title: string
+  inferredLevel: boolean
+  notes: { slot: string; text: string; modelled: boolean }[]
+  warnings: string[]
 }
 
 export const layerLabels: Record<LayerId, string> = {

@@ -116,6 +116,34 @@ try {
       }
       console.log(`${fixture.name}: WASM ${actual.toFixed(3)}, native ${expected.toFixed(3)} hit DPS · report ${Math.round(report.calculationMs)} ms`)
     }
+
+    const planner = await runtime.loadPlannerFile(JSON.stringify({
+      name: 'Planner smoke test',
+      ascendancy: 'Shadow1',
+      passives: ['attack_speed25'],
+      skills: [{
+        id: 'Metadata/Items/Gems/SkillGemBladeOfNight',
+        additional_text: 'Level 13',
+        support_skills: ['Metadata/Items/Gems/SupportGemBrutalityTwo', { id: 'UnknownSupport' }],
+      }],
+      inventory_slots: [
+        { inventory_id: 'Weapon1', additional_text: 'Charged Dirk\n1. 85% increased Physical Damage' },
+        { inventory_id: 'Offhand1', additional_text: 'Any dagger with attack speed' },
+        { inventory_id: 'Ring1', additional_text: 'Iron Ring', level_interval: [75, 100] },
+      ],
+    }), 61)
+    const imported = runtime.analyse({ preset: 'boss' })
+    assert.equal(planner.title, 'Planner smoke test')
+    assert.equal(planner.inferredLevel, false)
+    assert.deepEqual(planner.notes.map(({ modelled }) => modelled), [true, false])
+    assert.deepEqual(planner.warnings, ['Unknown support: UnknownSupport'])
+    assert.equal(imported.character.level, 61)
+    assert.equal(imported.character.ascendancy, 'Assassin')
+    assert.equal(imported.character.gear[0]?.base, 'Charged Dirk')
+    assert.equal(imported.skill, 'Blade of Night')
+    assert(imported.dps > 0 && imported.layers.conversion > 1, 'Import should apply the weapon and Brutality support')
+    await assert.rejects(() => runtime.loadPlannerFile('{"name": "Bad plan", "skills": {}}'), /Skills must be a list/)
+    console.log('Build Planner: imports gear and skills, preserves notes, and validates malformed files.')
   } finally {
     runtime.close()
   }

@@ -40,7 +40,7 @@ for (const path of ['manifest.xml', 'LICENSE.md']) {
 }
 const version = /<Version number="([^"]+)"/.exec(files['manifest.xml'].toString())?.[1]
 if (!version) throw new Error('PoB version missing from its manifest')
-for (const path of ['analysis.lua', 'bridge.lua', 'compat.lua', 'damage-breakdown.lua', 'damage-flow.lua']) {
+for (const path of ['analysis.lua', 'bridge.lua', 'compat.lua', 'damage-breakdown.lua', 'damage-flow.lua', 'planner-import.lua']) {
   files[path] = await readFile(join('engine', path))
 }
 // The browser copy adds Lua compatibility, catalogue yielding and breakdown

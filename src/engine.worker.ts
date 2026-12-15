@@ -1,11 +1,13 @@
 import { expose } from 'comlink'
-import type { CalculationConfig } from '../shared/analysis'
+import type { CalculationConfig, PlannerImport } from '../shared/analysis'
+import type { BuildSource } from '../shared/build-input'
 import { decodeEngineAsset } from '../engine/assets'
 import { createRuntime, type EngineManifest } from '../engine/runtime'
 
 const engineBase = new URL('/engine/', self.location.origin)
 let runtime: ReturnType<typeof initialise> | undefined
 let loadedBuildId: number | undefined
+let planner: PlannerImport | undefined
 
 async function engineAsset(name: string, kind: 'wasm' | 'bundle'): Promise<ArrayBuffer> {
   const request = new Request(new URL(name, engineBase))
@@ -60,14 +62,19 @@ const api = {
   async init() {
     return (await getEngine()).version
   },
-  async analyse(build: { id: number; code: string; name: string }, config: CalculationConfig) {
+  async analyse(build: { id: number; source: BuildSource; name: string }, config: CalculationConfig) {
     const { engine, version } = await getEngine()
     try {
       if (loadedBuildId !== build.id) {
-        await engine.loadBuildCode(build.code, build.name)
+        const { source } = build
+        if ('planner' in source) planner = await engine.loadPlannerFile(source.planner, source.level)
+        else {
+          await engine.loadBuildCode(source.code, build.name)
+          planner = undefined
+        }
         loadedBuildId = build.id
       }
-      return { ...engine.analyse(config), version }
+      return { ...engine.analyse(config), version, planner }
     } catch (error) {
       loadedBuildId = undefined
       throw error

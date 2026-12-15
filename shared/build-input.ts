@@ -1,4 +1,5 @@
 export const maxCodeLength = 256 * 1024
+export type BuildSource = { code: string } | { planner: string; level?: number }
 const codePattern = /^[A-Za-z0-9_-]+={0,2}$/
 
 export function isBuildCode(value: string) {

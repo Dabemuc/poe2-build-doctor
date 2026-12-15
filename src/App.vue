@@ -13,11 +13,35 @@ const reportHeading = ref<HTMLElement>()
 const addButton = ref<HTMLButtonElement>()
 const comparison = useTemplateRef<InstanceType<typeof BuildComparison>>('comparison')
 const adding = ref(false)
+const plannerFile = ref<File>()
+const plannerLevel = ref<number | ''>('')
 const hasReport = computed(() => analysis.builds.length > 0)
 const busy = computed(() => build.busy || analysis.busy)
 const importError = computed(() => build.error || (!hasReport.value ? analysis.error : ''))
 
 onMounted(analysis.warmUp)
+
+function selectPlannerFile(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  build.error = ''
+  if (!file.name.toLowerCase().endsWith('.build')) {
+    build.error = 'Choose a .build file. If you have a ZIP, extract it first.'
+    return
+  }
+  if (file.size > maxCodeLength) {
+    build.error = 'The Build Planner file is too large.'
+    return
+  }
+  plannerFile.value = file
+}
+
+function clearPlannerFile() {
+  plannerFile.value = undefined
+  plannerLevel.value = ''
+}
 
 async function analyse(example = false) {
   if (busy.value) return
@@ -25,8 +49,13 @@ async function analyse(example = false) {
   build.error = ''
   let id: number | undefined
   try {
-    const code = example ? fixture.code : await build.resolveCode()
-    id = await analysis.add(code, example ? fixture.name : 'Imported build')
+    if (!example && plannerFile.value) {
+      const source = await plannerFile.value.text()
+      id = await analysis.add({ planner: source, level: plannerLevel.value || undefined }, plannerFile.value.name)
+    } else {
+      const code = example ? fixture.code : await build.resolveCode()
+      id = await analysis.add({ code }, example ? fixture.name : 'Imported build')
+    }
   } catch (error) {
     build.error = error instanceof Error ? error.message : 'The build could not be analysed.'
   } finally {
@@ -37,6 +66,7 @@ async function analyse(example = false) {
   const wasAdding = adding.value
   adding.value = false
   build.input = ''
+  clearPlannerFile()
   await nextTick()
   if (wasAdding) {
     addButton.value?.focus({ preventScroll: true })
@@ -56,6 +86,7 @@ async function openImport() {
 async function cancelImport() {
   adding.value = false
   build.error = ''
+  clearPlannerFile()
   await nextTick()
   addButton.value?.focus()
 }
@@ -65,6 +96,7 @@ async function startOver() {
   adding.value = false
   build.input = ''
   build.error = ''
+  clearPlannerFile()
   await nextTick()
   inputField.value?.focus()
 }
@@ -120,11 +152,21 @@ async function startOver() {
             autocomplete="off"
             aria-describedby="input-help"
             placeholder="Paste a PoB2 code or a https://pobb.in/… link"
-            :disabled="build.busy"
+            :disabled="build.busy || !!plannerFile"
           />
           <p id="input-help" class="field-help">From poe.ninja, use the character page’s <strong>Import Code for Path of Building</strong>.</p>
+          <div class="planner-import">
+            <label for="planner-file">Or choose a PoE2 Build Planner file</label>
+            <input id="planner-file" type="file" accept=".build" :disabled="busy" @change="selectPlannerFile">
+            <div v-if="plannerFile" class="planner-file-options">
+              <span>{{ plannerFile.name }}</span>
+              <button type="button" class="button button-subtle" :disabled="busy" @click="clearPlannerFile">Clear file</button>
+              <label for="planner-level">Character level <small>(optional)</small></label>
+              <input id="planner-level" v-model.number="plannerLevel" type="number" min="1" max="100" step="1" placeholder="Auto" :disabled="busy">
+            </div>
+          </div>
           <div class="import-actions">
-            <button type="submit" class="button button-primary" :disabled="busy || !build.input.trim()">
+            <button type="submit" class="button button-primary" :disabled="busy || (!plannerFile && !build.input.trim())">
               {{ adding ? 'Add to comparison' : 'Analyse build' }} <span aria-hidden="true">→</span>
             </button>
             <button type="button" class="button button-subtle" :disabled="busy" @click="analyse(true)">

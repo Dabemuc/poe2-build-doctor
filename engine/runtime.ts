@@ -1,8 +1,8 @@
 import { decompressSync, gzipSync, strFromU8, unzipSync, zlibSync } from 'fflate'
 import { LuaFactory } from 'wasmoon'
-import type { CalculationConfig, DamageSnapshot } from '../shared/analysis.ts'
+import type { CalculationConfig, DamageSnapshot, PlannerImport } from '../shared/analysis.ts'
 import { analyseDamage } from './analysis.ts'
-import { isBuildCode } from '../shared/build-input.ts'
+import { isBuildCode, maxCodeLength } from '../shared/build-input.ts'
 
 export interface EngineManifest {
   version: string
@@ -81,16 +81,30 @@ export async function createRuntime(wasmUrl: string, sourceZip: Uint8Array) {
     }
   })()
 
+  async function loadXml(xml: string, name: string) {
+    // PoB resolves default variant data against its catalogue for these
+    // rarities. Builds that use neither can calculate during catalogue boot.
+    if (/rarity:\s*(?:unique|relic)\b/i.test(xml)) {
+      await catalogue
+      if (catalogueError) throw catalogueError
+    }
+    lua.global.get('doctorLoadXml')(xml, name)
+  }
+
   return {
     async loadBuildCode(code: string, name: string) {
-      const xml = decodeBuildCode(code)
-      // PoB resolves default variant data against its catalogue for these
-      // rarities. Builds that use neither can calculate during catalogue boot.
-      if (/rarity:\s*(?:unique|relic)\b/i.test(xml)) {
-        await catalogue
-        if (catalogueError) throw catalogueError
+      await loadXml(decodeBuildCode(code), name)
+    },
+    async loadPlannerFile(source: string, level?: number): Promise<PlannerImport> {
+      if (source.length > maxCodeLength) throw new Error('The Build Planner file is too large.')
+      if (level != null && (!Number.isInteger(level) || level < 1 || level > 100)) {
+        throw new Error('Enter a character level between 1 and 100.')
       }
-      lua.global.get('doctorLoadXml')(xml, name)
+      const { xml, ...planner }: PlannerImport & { xml: string } = JSON.parse(
+        lua.global.get('doctorConvertPlanner')(source.replace(/^\uFEFF/, ''), level ?? 0),
+      )
+      await loadXml(xml, planner.title)
+      return planner
     },
     dps(): number {
       return lua.global.get('doctorDps')()

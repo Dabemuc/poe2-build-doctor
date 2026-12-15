@@ -51,3 +51,5 @@ function doctorDps()
 end
 
 dofile("analysis.lua")
+
+dofile("planner-import.lua")

@@ -92,7 +92,11 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
         >Remove</button>
       </div>
       <div class="report-summary">
-        <h2>{{ report.skill }} {{ report.character.ascendancy || report.character.className }} · Level {{ report.character.level }}</h2>
+        <h2 v-if="report.planner">
+          {{ report.planner.title }}
+          <small class="planner-estimate">Build Planner estimate · Level {{ report.character.level }}</small>
+        </h2>
+        <h2 v-else>{{ report.skill }} {{ report.character.ascendancy || report.character.className }} · Level {{ report.character.level }}</h2>
         <p v-if="report.dps > 0" class="dps-number">{{ number.format(report.dps) }} <span>hit DPS</span></p>
         <p v-else-if="comparison" class="dps-number">0 <span>hit DPS</span></p>
         <p v-else class="no-damage">PoB returned no hit DPS for this skill.</p>
@@ -155,6 +159,7 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
       <summary @click="togglePanel($event, 'assumptions')">Calculation assumptions</summary>
       <div class="details-body">
         <dl class="assumptions-list">
+          <div v-if="report.planner"><dt>Character level</dt><dd>{{ report.character.level }}{{ report.planner.inferredLevel ? ' (estimated)' : '' }}</dd></div>
           <div><dt>Enemy</dt><dd>{{ report.config.preset === 'boss' ? 'Standard boss' : 'Normal map monster' }}</dd></div>
           <div><dt>Enemy level</dt><dd>{{ report.assumptions.enemyLevel }}</dd></div>
           <div><dt>Enemy armour</dt><dd>{{ number.format(report.assumptions.armour) }}</dd></div>
@@ -163,6 +168,18 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
           <div v-if="report.totem"><dt>Totem count</dt><dd>One active totem</dd></div>
         </dl>
         <p>PoB default combat settings and automatic skill effects apply. Imported manual configuration, custom modifiers, and party buffs are cleared. Hit DPS covers the selected skill’s direct hits.</p>
+        <template v-if="report.planner">
+          <p>Build Planner estimates use available gem levels and gear that can be reconstructed from the file’s hints.</p>
+          <ul v-if="report.planner.warnings.length" class="unsupported-list">
+            <li v-for="(warning, index) in report.planner.warnings" :key="index">{{ warning }}</li>
+          </ul>
+          <ul v-if="report.planner.notes.length" class="unsupported-list">
+            <li v-for="(note, index) in report.planner.notes" :key="index">
+              <strong>{{ note.slot }} · {{ note.modelled ? 'Estimated gear' : 'Gear hint only' }}</strong>
+              <span class="planner-note">{{ note.text }}</span>
+            </li>
+          </ul>
+        </template>
       </div>
     </details>
 

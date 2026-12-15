@@ -74,6 +74,13 @@ textarea {
 textarea::placeholder { color: #a0a5ae; }
 .field-help { margin: 0.7rem 0 1.15rem; color: var(--muted); font-size: 0.85rem; }
 .field-help strong { font-weight: 600; }
+.planner-import { margin-bottom: 1.15rem; overflow-wrap: anywhere; }
+.planner-import input { max-width: 100%; color: inherit; font: inherit; }
+.planner-file-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.65rem; }
+.planner-file-options label { margin: 0; }
+.planner-file-options input { width: 5rem; padding: 0.4rem; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.planner-note { white-space: pre-line; }
+.planner-estimate { display: block; color: var(--muted); font-weight: 400; }
 .import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 0.8rem; }
 .button { display: inline-flex; gap: 0.9rem; justify-content: center; align-items: center; min-height: 2.75rem; padding: 0.45rem 0.85rem; border: 1px solid transparent; border-radius: 8px; font-size: 0.9rem; font-weight: 650; }
 .button-primary { background: var(--accent); color: #221a0e; }

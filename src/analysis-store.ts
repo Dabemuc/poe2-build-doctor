@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import type { AnalysisReport, CalculationConfig, EnemyPreset } from '../shared/analysis'
+import type { BuildSource } from '../shared/build-input'
 import { engine } from './engine-client'
 
 export interface AnalysedBuild {
   id: number
-  code: string
+  source: BuildSource
   name: string
   report: AnalysisReport
 }
@@ -26,20 +27,20 @@ export const useAnalysisStore = defineStore('analysis', () => {
     }
   }
 
-  async function calculate({ id, code, name }: Omit<AnalysedBuild, 'report'>, config: CalculationConfig) {
-    const { version: engineVersion, ...report } = await engine.analyse({ id, code, name }, config)
+  async function calculate({ id, source, name }: Omit<AnalysedBuild, 'report'>, config: CalculationConfig) {
+    const { version: engineVersion, ...report } = await engine.analyse({ id, source, name }, config)
     version.value = engineVersion
     return report
   }
 
-  async function add(code: string, name: string) {
+  async function add(source: BuildSource, name: string) {
     if (busy.value) return
     busy.value = true
     error.value = ''
     try {
       const id = nextId++
-      const report = await calculate({ id, code, name }, { preset: preset.value })
-      builds.value = [...builds.value, { id, code, name, report }]
+      const report = await calculate({ id, source, name }, { preset: preset.value })
+      builds.value = [...builds.value, { id, source, name, report }]
       return id
     } finally {
       busy.value = false
