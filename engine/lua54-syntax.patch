@@ -1,0 +1,335 @@
+--- a/Classes/CompareBuySimilar.lua
++++ b/Classes/CompareBuySimilar.lua
+@@ -188,8 +188,8 @@
+ 	local encodedLeague = league:gsub("[^%w%-%.%_%~]", function(c)
+ 		return string.format("%%%02X", string.byte(c))
+ 	end):gsub(" ", "+")
+-	url ..= "/" .. encodedLeague
+-	url ..= "/" .. tradeHelpers.B64GzipEncode(queryJson)
++	url = url .. "/" .. encodedLeague
++	url = url .. "/" .. tradeHelpers.B64GzipEncode(queryJson)
+ 
+ 	return url
+ end
+--- a/Classes/GemTooltip.lua
++++ b/Classes/GemTooltip.lua
+@@ -102,7 +102,7 @@
+ 		end
+ 	end
+ 	-- gem quality by type
+-	local isSupport = displayInstance.gemData?.gemType == "Support"
++	local isSupport = (displayInstance.gemData and displayInstance.gemData.gemType) == "Support"
+ 	if not levelRange and addReq and displayInstance.quality > 0 and not isSupport then
+ 		local totalGlobalQuality = 0
+ 		if displayInstance.gemPropertyInfo then
+--- a/Classes/Item.lua
++++ b/Classes/Item.lua
+@@ -765,9 +765,10 @@
+ 				self.pendingAffixList = { }
+ 				local backupAffixList = { }
+ 				for modId, modData in pairs(self.affixes) do
++					do
+ 					-- these can produce false positives, and only ever exist on the monk glove base
+ 					if modId:match("^HandWraps") and not self.name:match("Fists of Stone") then
+-						continue
++						goto skip_770
+ 					end
+ 					if modData.affix == modName then
+ 						if self:GetModSpawnWeight(modData) > 0 then
+@@ -785,6 +786,8 @@
+ 							end
+ 						end
+ 					end
++					end
++					::skip_770::
+ 				end
+ 				if #self.pendingAffixList == 0 and #backupAffixList > 0 then
+ 					self.pendingAffixList = backupAffixList
+@@ -1493,7 +1496,7 @@
+ 					local strippedModLine = getRuneLineParts(modLine.line)
+ 					if (disabledRuneLines[strippedModLine] or 0) > 0 then
+ 						modLine.disabled = true
+-						disabledRuneLines[strippedModLine] -= 1
++						disabledRuneLines[strippedModLine] = disabledRuneLines[strippedModLine] - (1)
+ 					end
+ 				end
+ 			end
+@@ -1724,8 +1727,9 @@
+ 		-- apply mod magnitude boost to matching mods
+ 		if #self.modMagnitudeMods > 0 then
+ 			for _, modMagnitudeMod in ipairs(self.modMagnitudeMods) do
++				do
+ 				if self:UsesVersionedOrGroupedVariants() and not self:CheckModLineVariant(modMagnitudeMod.sourceLine) then
+-					continue
++					goto skip_1728
+ 				end
+ 				local modLists
+ 				if modMagnitudeMod.modType then
+@@ -1736,8 +1740,9 @@
+ 				for _, mods in ipairs(modLists) do
+ 					for _, mod in ipairs(mods or {}) do
+ 						-- avoid scaling variant lines which are not active
++						do
+ 						if self:GetModLineVariantCount(mod) == 0 or mod.unscalable then
+-							continue
++							goto skip_1740
+ 						end
+ 						-- Modifiers that grant skills are not affected by modifier magnitude.
+ 						local grantsSkill = false
+@@ -1787,8 +1792,12 @@
+ 								mod.extra = extra
+ 							end
+ 						end
+-					end
+-				end
++						end
++						::skip_1740::
++					end
++				end
++				end
++				::skip_1728::
+ 			end
+ 		end
+ 	end
+@@ -1940,18 +1949,18 @@
+ 	for _, base in ipairs(self.baseCandidates) do
+ 		local score = 0
+ 		for _, line in ipairs(base.implicitLines) do
+-			score += implicitKeys[implicitMatchKey(line)] and 1 or -1
++			score = score + (implicitKeys[implicitMatchKey(line)] and 1 or -1)
+ 		end
+ 		if reportedLevel then
+ 			local baseLevel = base.req.level or 1
+ 			if baseLevel == reportedLevel then
+-				score += 1
++				score = score + (1)
+ 			elseif baseLevel > reportedLevel then
+-				score -= 1
++				score = score - (1)
+ 			end
+ 		end
+ 		for attribute, value in pairs(reportedAttributeReq) do
+-			score += value == (base.req[attribute] or 0) and 1 or -1
++			score = score + (value == (base.req[attribute] or 0) and 1 or -1)
+ 		end
+ 		if not bestScore or score > bestScore then
+ 			bestBases, bestScore = { base }, score
+@@ -1970,7 +1979,7 @@
+ 		local weaponData = copy.weaponData and copy.weaponData[1] or { }
+ 		local score = 0
+ 		for stat, value in pairs(reportedWeaponStats) do
+-			score += m_abs((weaponData[stat] or 0) - value) < 0.01 and 1 or -1
++			score = score + (m_abs((weaponData[stat] or 0) - value) < 0.01 and 1 or -1)
+ 		end
+ 		if not bestWeaponScore or score > bestWeaponScore then
+ 			bestBase, bestWeaponScore = base, score
+@@ -2168,8 +2177,8 @@
+ 			t_insert(rawLines, "Base Variant: " .. baseName)
+ 		end
+ 		for index = 1, #self.baseList do
+-			local baseTypeId = self.baseTypeIds?.[index]
+-			if #(data.itemBasesByName[data.itemBases[baseTypeId]?.name] or { }) > 1 then
++			local baseTypeId = (self.baseTypeIds and self.baseTypeIds[index])
++			if #(data.itemBasesByName[(data.itemBases[baseTypeId] and data.itemBases[baseTypeId].name)] or { }) > 1 then
+ 				t_insert(rawLines, "Base Type Id: " .. index .. "=" .. baseTypeId)
+ 			end
+ 		end
+--- a/Classes/ItemsTab.lua
++++ b/Classes/ItemsTab.lua
+@@ -478,7 +478,7 @@
+ 		if self.displayItem:UsesVersionedOrGroupedVariants() then
+ 			local rows = self.displayItem.versionList and #self.displayItem.versionList > 1 and 1 or 0
+ 			if self.displayItem.baseList and #self.displayItem.baseList then
+-				rows += 1
++				rows = rows + (1)
+ 			end
+ 			if self.displayItem:HasIndependentVariants() then
+ 				rows = rows + (#self.displayItem.variantList > 1 and 1 or 0)
+@@ -540,8 +540,8 @@
+ 	end)
+ 	self.controls.displayItemVariant.y = function()
+ 		local y = 0
+-		y += self.controls.displayItemBaseVariant:IsShown() and 24 or 0
+-		y += self.controls.displayItemVersion:IsShown() and 24 or 0
++		y = y + (self.controls.displayItemBaseVariant:IsShown() and 24 or 0)
++		y = y + (self.controls.displayItemVersion:IsShown() and 24 or 0)
+ 		return y
+ 	end
+ 	self.controls.displayItemVariant.maxDroppedWidth = 1000
+--- a/Classes/PassiveTreeView.lua
++++ b/Classes/PassiveTreeView.lua
+@@ -789,7 +789,7 @@
+ 			connectorHandleQueue = { n = 0 }
+ 			self.connectorQueue[handleName] = connectorHandleQueue
+ 		end
+-		connectorHandleQueue.n += 1
++		connectorHandleQueue.n = connectorHandleQueue.n + (1)
+ 		connectorHandleQueue[connectorHandleQueue.n] = connector
+ 	end
+ 
+@@ -1103,7 +1103,7 @@
+ 				local shouldFadeOut = not self.showHeatMap
+ 					and not launch.devModeAlt
+ 					and not node.alloc
+-					and not (node.name == hoverNode?.name)
++					and not (node.name == (hoverNode and hoverNode.name))
+ 				if shouldFadeOut then
+ 					SetDrawColor(halfGray)
+ 				end
+@@ -2232,7 +2232,7 @@
+ 	end
+ 	if node.unlockConstraint then
+ 			for _, nodeId in ipairs(node.unlockConstraint.nodes) do
+-				if nodeId and not build.spec.nodes[nodeId]?.alloc then
++				if nodeId and not (build.spec.nodes[nodeId] and build.spec.nodes[nodeId].alloc) then
+ 					return false
+ 				end
+ 			end
+--- a/Classes/Tooltip.lua
++++ b/Classes/Tooltip.lua
+@@ -234,8 +234,8 @@
+ 				depth, closeBrace = 1, openBrace + 1
+ 				while closeBrace <= finish and depth > 0 do
+ 					local char = text:sub(closeBrace, closeBrace)
+-					if char == "{" then depth += 1 elseif char == "}" then depth -= 1 end
+-					closeBrace += 1
++					if char == "{" then depth = depth + (1) elseif char == "}" then depth = depth - (1) end
++					closeBrace = closeBrace + (1)
+ 				end
+ 			end
+ 			if validMarkup and depth == 0 then
+@@ -247,9 +247,9 @@
+ 					if tag == "s" then lineSize = m_floor(size * 0.75 + 0.5) elseif tag == "m" then lineSize = size elseif tag == "l" then lineSize = m_floor(size * 1.25 + 0.5) end
+ 					if font ~= nil or lineSize then
+ 						local line = 1
+-						for _ in text:sub(1, tagStart - 1):gmatch("\n") do line += 1 end
++						for _ in text:sub(1, tagStart - 1):gmatch("\n") do line = line + (1) end
+ 						local lastLine = line
+-						for _ in text:sub(tagStart, closeBrace - 1):gmatch("\n") do lastLine += 1 end
++						for _ in text:sub(tagStart, closeBrace - 1):gmatch("\n") do lastLine = lastLine + (1) end
+ 						for index = line, lastLine do
+ 							lineStyles[index] = lineStyles[index] or { }
+ 							if font ~= nil then lineStyles[index].font = font end
+@@ -277,7 +277,7 @@
+ 	for renderedLine in (renderedText .. "\n"):gmatch("([^\n]*)\n") do
+ 		local style = lineStyles[line]
+ 		self:AddLine(style and style.size or size, (line == 1 and (prefix or "") or "") .. renderedLine, style and style.font)
+-		line += 1
++		line = line + (1)
+ 	end
+ end
+ 
+--- a/Modules/BuildExportPoE2.lua
++++ b/Modules/BuildExportPoE2.lua
+@@ -144,16 +144,17 @@
+ 				-- inactive skill sets don't have a display skill list so we need to make one
+ 				activeGem = activeSkillGems(group)[activeIdx]
+ 			end
+-			if not activeGem then continue end
+-			local activeId = activeGem.gemData?.gameId
++			do
++			if not activeGem then goto skip_147 end
++			local activeId = (activeGem.gemData and activeGem.gemData.gameId)
+ 			if activeId then
+ 				local entry = { id = activeId }
+ 				local activeText = gemAdditionalText(activeGem, false)
+ 				if activeText then entry.additional_text = activeText end
+ 				local supports = {}
+ 				for _, gem in ipairs(group.gemList) do
+-					if gem ~= activeGem and gem.enabled ~= false and gem.gemData?.grantedEffect.support then
+-						local supId = gem.gemData?.gameId
++					if gem ~= activeGem and gem.enabled ~= false and (gem.gemData and gem.gemData.grantedEffect.support) then
++						local supId = (gem.gemData and gem.gemData.gameId)
+ 						if supId then
+ 							local supText = gemAdditionalText(gem, true)
+ 							if supText then
+@@ -172,6 +173,8 @@
+ 			else
+ 				ConPrintf("[PoE2Export] skipping active gem with no id in group '%s'", tostring(group.label or "?"))
+ 			end
++			end
++			::skip_147::
+ 		end
+ 	end
+ 	return out
+@@ -272,9 +275,9 @@
+ 			t_insert(out, {
+ 				name = plainName,
+ 				fileName = displayName,
+-				specIndex = loadout?.specId,
+-				skillSetId = loadout?.skillSetId,
+-				itemSetId = loadout?.itemSetId,
++				specIndex = (loadout and loadout.specId),
++				skillSetId = (loadout and loadout.skillSetId),
++				itemSetId = (loadout and loadout.itemSetId),
+ 			})
+ 		end
+ 	end
+--- a/Modules/CalcSetup.lua
++++ b/Modules/CalcSetup.lua
+@@ -1802,7 +1802,7 @@
+ 					limit = { count = 0, max = dbMod.limit, names = { } }
+ 					augmentLimits[dbMod.limitId or augmentName] = limit
+ 				end
+-				limit.count += count
++				limit.count = limit.count + (count)
+ 				t_insert(limit.names, augmentName)
+ 			end
+ 		end
+--- a/Modules/CalcTriggers.lua
++++ b/Modules/CalcTriggers.lua
+@@ -520,8 +520,8 @@
+ 	local events, averageCost = 0, 0
+ 	for refund, chance in pairs(refunds) do
+ 		local eventsToMax = (maxEnergy - refund) / energyPerEvent
+-		events += chance * (keepExcessEnergy and eventsToMax or m_ceil(eventsToMax - 1e-9))
+-		averageCost += chance * (maxEnergy - refund)
++		events = events + (chance * (keepExcessEnergy and eventsToMax or m_ceil(eventsToMax - 1e-9)))
++		averageCost = averageCost + (chance * (maxEnergy - refund))
+ 	end
+ 	output.EnergyPerSecond = energyPerEvent * eventRate
+ 	output.MaxEnergy = maxEnergy
+--- a/Modules/ItemTools.lua
++++ b/Modules/ItemTools.lua
+@@ -163,7 +163,7 @@
+ 		local craftImplicits = { }
+ 		local implicitIndex = 0
+ 		for line in (baseData.implicit or ""):gmatch("[^\n]+") do
+-			implicitIndex += 1
++			implicitIndex = implicitIndex + (1)
+ 			craftImplicits[line] = true
+ 			-- Add only new base implicits; keep existing unique overrides intact.
+ 			if not originalBaseImplicits[line] and not existingItemImplicits[line] then
+--- a/Modules/Main.lua
++++ b/Modules/Main.lua
+@@ -337,7 +337,7 @@
+ 				out:write("end)();(function()\n")
+ 				count = 0
+ 			else
+-				count += 1
++				count = count + (1)
+ 			end
+ 		end
+ 	end
+--- a/Modules/ModParser.lua
++++ b/Modules/ModParser.lua
+@@ -6197,7 +6197,7 @@
+ 			fissure = "CreatesFissure",
+ 			orb = "Orb",
+ 		}
+-		local skillType = SkillType?.[skillTypeMap[skillTypeMaybe]]
++		local skillType = (SkillType and SkillType[skillTypeMap[skillTypeMaybe]])
+ 		if skillType then
+ 			return { mod("AdditionalCooldownUses", "BASE", num, { type = "SkillType", skillType = skillType }) }
+ 		else return nil end
+--- a/Modules/CalcOffence.lua
++++ b/Modules/CalcOffence.lua
+@@ -5554,7 +5554,7 @@
+ 			return baseVal
+ 		end
+ 
+-		local critMetatable = { __index = |_, key| -> skillCfg.skillCond[key] or cfg.skillCond[key] }
++		local critMetatable = { __index = function(_, key) return skillCfg.skillCond[key] or cfg.skillCond[key] end }
+ 		---Calculate global / breakdown values for a damaging ailment
+ 		---@param ailment string
+ 		---@param ailmentDamageType table
