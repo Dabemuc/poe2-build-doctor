@@ -33,6 +33,20 @@ export interface CharacterOverview {
   gear: EquippedItem[]
 }
 
+export type BreakdownUnit = 'number' | 'percent' | 'points' | 'modifier' | 'factor' | 'rate'
+
+export interface LayerSection {
+  title: string
+  metrics: { label: string; value: number; unit: BreakdownUnit }[]
+  steps: string[]
+  sources: {
+    label: string
+    unit: BreakdownUnit
+    total?: number
+    entries: { label: string; stat: string; value: number }[]
+  }[]
+}
+
 export interface DamageSnapshot {
   dps: number
   skill: string
@@ -43,6 +57,7 @@ export interface DamageSnapshot {
   choices: { id: number; name: string }[]
   penetrationType?: 'Fire' | 'Cold' | 'Lightning' | 'Chaos'
   layers: Partial<Record<LayerId, number | null>>
+  layerBreakdowns: Record<LayerId, LayerSection[]>
   assumptions: { enemyLevel: number; armour: number; evasion: number }
   unsupported: { source: string; text: string }[]
 }

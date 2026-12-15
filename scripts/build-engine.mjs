@@ -40,11 +40,11 @@ for (const path of ['manifest.xml', 'LICENSE.md']) {
 }
 const version = /<Version number="([^"]+)"/.exec(files['manifest.xml'].toString())?.[1]
 if (!version) throw new Error('PoB version missing from its manifest')
-for (const path of ['analysis.lua', 'bridge.lua', 'compat.lua']) {
+for (const path of ['analysis.lua', 'bridge.lua', 'compat.lua', 'damage-breakdown.lua']) {
   files[path] = await readFile(join('engine', path))
 }
-// Translate release-specific LuaJIT syntax and let catalogue loading yield
-// between items in the browser. The submodule stays usable as a native reference.
+// The browser copy adds Lua compatibility, catalogue yielding and breakdown
+// observations. The submodule stays usable as a native reference.
 const syntaxPatch = await readFile('engine/lua54-syntax.patch', 'utf8')
 for (const patch of syntaxPatch.split(/(?=^--- a\/)/m).filter(Boolean)) {
   const path = patch.match(/^--- a\/(.+)/)[1]

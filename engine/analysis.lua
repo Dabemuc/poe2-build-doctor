@@ -1,4 +1,5 @@
 local json = require("dkjson")
+local damageBreakdown = require("damage-breakdown")
 local damageTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 local modifierLists = { "implicitModLines", "explicitModLines", "enchantModLines", "runeModLines", "classRequirementModLines" }
 local presets = { boss = "Boss", map = "None" }
@@ -15,6 +16,14 @@ function LoadModule(name, ...)
 		function breakdown.effMult(damageType, resist, pen, taken, mult, takenMore, sourceRes, useRes, invertChance, minPen, effectiveResist, ...)
 			local lines = effMult(damageType, resist, pen, taken, mult, takenMore, sourceRes, useRes, invertChance, minPen, effectiveResist, ...)
 			lines.doctorDamageTaken = (1 + taken / 100) * takenMore
+			lines.doctorTakenIncrease = taken
+			lines.doctorTakenMore = takenMore
+			lines.doctorMitigation = useRes and effectiveResist and 1 - effectiveResist / 100 or 1
+			lines.doctorResistanceSteps = {}
+			for _, line in ipairs(lines) do
+				if line == "Effective DPS modifier:" then break end
+				table.insert(lines.doctorResistanceSteps, line)
+			end
 			return lines
 		end
 		return breakdown
@@ -181,7 +190,10 @@ function doctorConfigure(preset, group)
 end
 
 function doctorReport()
-	local env = evaluate()
+	DoctorBreakdown = damageBreakdown
+	local ok, env = pcall(evaluate)
+	DoctorBreakdown = nil
+	if not ok then error(env) end
 	local actor = reportActor(env)
 	local output, breakdown = actor.output, actor.breakdown
 	local attack = skillFlags(actor.mainSkill).attack == true
@@ -189,11 +201,19 @@ function doctorReport()
 		hands = 0, base = 0, converted = 0, increased = 0, more = 0, crit = 0,
 		beforeEnemy = 0, afterMitigation = 0, afterTaken = 0, resistible = {},
 	}
+	local passes = {}
 	if breakdown.MainHand or breakdown.OffHand then
-		if breakdown.MainHand then addPass(totals, output.MainHand, breakdown.MainHand) end
-		if breakdown.OffHand then addPass(totals, output.OffHand, breakdown.OffHand) end
+		if breakdown.MainHand then
+			table.insert(passes, { label = "Main hand", output = output.MainHand, breakdown = breakdown.MainHand })
+		end
+		if breakdown.OffHand then
+			table.insert(passes, { label = "Off hand", output = output.OffHand, breakdown = breakdown.OffHand })
+		end
 	else
-		addPass(totals, output, breakdown)
+		table.insert(passes, { output = output, breakdown = breakdown })
+	end
+	for _, pass in ipairs(passes) do
+		addPass(totals, pass.output, pass.breakdown)
 	end
 
 	local penetrationType
@@ -226,6 +246,7 @@ function doctorReport()
 			mitigation = ratio(totals.afterMitigation, totals.beforeEnemy),
 			taken = ratio(totals.afterTaken, totals.afterMitigation),
 		},
+		layerBreakdowns = damageBreakdown.report(output, breakdown, passes, totals),
 		assumptions = {
 			enemyLevel = env.enemyLevel,
 			armour = enemyDB:Override(nil, "Armour") or calcLib.val(enemyDB, "Armour"),

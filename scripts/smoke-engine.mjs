@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { decodeEngineAsset } from '../engine/assets.ts'
 import { createRuntime, decodeBuildCode } from '../engine/runtime.ts'
 
@@ -58,6 +59,18 @@ try {
         assert.deepEqual(report.character.gear, [{
           slot: 'Weapon 1', name: 'Lifesprig', base: 'Attuned Wand', rarity: 'UNIQUE', weaponSet: 1,
         }])
+        // Add a gear mod and a path from Ranger's Evasion start to +10% Damage.
+        const damagePath = '50459,13828,1140,15507,48401,10909,16489,48568,26786,42250,16484,18923,61976,2200'
+        const withSources = decodeBuildCode(fixture.code)
+          .replace('10% increased Cast Speed', '10% increased Cast Speed\n20% increased Damage')
+          .replace('nodes="50459"', `nodes="${damagePath}"`)
+        await runtime.loadBuildCode(deflateSync(withSources).toString('base64url'), fixture.name)
+        const attributed = runtime.analyse({ preset: 'boss' })
+        const sources = attributed.layerBreakdowns.increased[0].sources
+        assert.deepEqual(sources.map(({ label, total }) => [label, total]), [
+          ['Equipment and jewels', 20], ['Passive tree', 10],
+        ])
+        assert(Math.abs(attributed.layers.increased - 1.3) < 1e-10)
       }
       if (filename === 'spell.build.json') assert.deepEqual(report.character.gear, [])
       assert(report.dps > 0 && report.layers.base > 0, `Missing hit data for ${fixture.name}`)

@@ -4,6 +4,7 @@ import { layerLabels, type EnemyPreset, type LayerId, type ProbeId } from '../sh
 import advice from './advice.v1.json'
 import { useAnalysisStore } from './analysis-store'
 import CharacterGear from './CharacterGear.vue'
+import DamageLayers from './DamageLayers.vue'
 
 const analysis = useAnalysisStore()
 const report = computed(() => analysis.report)
@@ -20,28 +21,8 @@ const probeLayers: Record<ProbeId, LayerId> = {
   accuracy: 'accuracy',
 }
 
-const layers = computed(() => Object.entries(layerLabels).flatMap(([key, label]) => {
-  const id = key as LayerId
-  const value = report.value?.layers[id]
-  if (id === 'accuracy' && !report.value?.attack) return []
-  const factor = id !== 'base' && id !== 'speed'
-  return [{ id, label, value, factor }]
-}))
 const biggestGain = computed(() => Math.max(0.01, ...report.value?.probes.map(({ gain }) => Math.abs(gain)) ?? []))
 const flaggedLayers = computed(() => Array.from(new Set(report.value?.outliers.map((id) => probeLayers[id]) ?? [])))
-
-function valueText(id: LayerId, value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return 'Unavailable'
-  if (id === 'base') return number.format(value)
-  if (id === 'speed') return `${number.format(value)} / sec`
-  if (id === 'accuracy') return `${number.format(100 * value)}%`
-  return `×${number.format(value)}`
-}
-
-function factorBar(value: number) {
-  const width = Math.min(50, Math.abs(Math.log2(Math.max(0.0625, value))) * 12.5)
-  return { left: `${value < 1 ? 50 - width : 50}%`, width: `${width}%` }
-}
 
 function changePreset(preset: EnemyPreset) {
   void analysis.recalculate({ ...analysis.config, preset })
@@ -85,22 +66,7 @@ function changeSkill(event: Event) {
     <CharacterGear :character="report.character" />
 
     <div v-if="report.dps > 0" class="report-columns">
-      <section class="panel report-panel" aria-labelledby="layers-title">
-        <h2 id="layers-title">Damage layers</h2>
-        <p class="section-description">Factors are weighted across damage types. The centre line marks ×1.</p>
-        <dl class="layer-list">
-          <div v-for="layer in layers" :key="layer.id" class="layer-row">
-            <dt>{{ layer.label }}</dt>
-            <dd>
-              <span v-if="layer.factor && layer.value != null" class="factor-track" aria-hidden="true">
-                <span :class="{ penalty: layer.value < 1 }" :style="factorBar(layer.value)" />
-              </span>
-              <span v-else aria-hidden="true"></span>
-              <span class="layer-value">{{ valueText(layer.id, layer.value) }}</span>
-            </dd>
-          </div>
-        </dl>
-      </section>
+      <DamageLayers :report="report" />
 
       <section class="panel report-panel" aria-labelledby="probes-title">
         <h2 id="probes-title">Damage sensitivity</h2>

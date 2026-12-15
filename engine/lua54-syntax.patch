@@ -327,12 +327,34 @@
  		else return nil end
 --- a/Modules/CalcOffence.lua
 +++ b/Modules/CalcOffence.lua
-@@ -5554,7 +5554,7 @@
- 			return baseVal
- 		end
- 
+@@ -213,0 +214,3 @@
++		if DoctorBreakdown then
++			DoctorBreakdown.traceHit(breakdown, skillModList, cfg, modNames, inc, more)
++		end
+@@ -2879,0 +2883,3 @@
++		if breakdown and DoctorBreakdown then
++			DoctorBreakdown.traceStat(breakdown, "Accuracy", skillModList, cfg, "Accuracy", "AccuracyVsEnemy")
++		end
+@@ -3145,0 +3152,3 @@
++			if breakdown and DoctorBreakdown and not skillFlags.warcry then
++				DoctorBreakdown.traceStat(breakdown, "Speed", skillModList, cfg, "Speed")
++			end
+@@ -4047,0 +4057,3 @@
++					if breakdown and DoctorBreakdown then
++						DoctorBreakdown.traceStat(breakdown, "CritChance", skillModList, cfg, "CritChance")
++					end
+@@ -4160,0 +4173,2 @@
++				elseif breakdown and DoctorBreakdown then
++					DoctorBreakdown.traceStat(breakdown, "CritMultiplier", skillModList, cfg, "CritMultiplier")
+@@ -4326,0 +4341,3 @@
++				if DoctorBreakdown and (baseMin ~= 0 or baseMax ~= 0) then
++					DoctorBreakdown.traceBase(breakdown, damageType, source, skillModList, enemyDB, cfg, addedMult, baseMultiplier)
++				end
+@@ -4358,0 +4376,4 @@
++				if DoctorBreakdown and (summedMin ~= 0 or summedMax ~= 0 or baseMin ~= 0 or baseMax ~= 0) then
++					DoctorBreakdown.traceConversion(breakdown, damageType, (baseMin + baseMax) * convMult / 2,
++						(convertedMin + convertedMax) / 2, (gainedMin + gainedMax) / 2)
++				end
+@@ -5557 +5578 @@
 -		local critMetatable = { __index = |_, key| -> skillCfg.skillCond[key] or cfg.skillCond[key] }
 +		local critMetatable = { __index = function(_, key) return skillCfg.skillCond[key] or cfg.skillCond[key] end }
- 		---Calculate global / breakdown values for a damaging ailment
- 		---@param ailment string
- 		---@param ailmentDamageType table
