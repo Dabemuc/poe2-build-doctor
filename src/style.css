@@ -110,6 +110,7 @@ textarea::placeholder { color: #a0a5ae; }
   gap: var(--comparison-gap);
 }
 .comparison-grid > .damage-report { min-width: 0; grid-row: build-summary / end; grid-template-rows: subgrid; scroll-snap-align: start; }
+.comparison-grid :is(.damage-report, .report-hero, .damage-layers, .sensitivity-panel) { grid-template-columns: minmax(0, 1fr); }
 .comparison-grid .report-hero { grid-row: build-summary / character; display: grid; grid-template-rows: subgrid; justify-content: stretch; row-gap: 0.35rem; }
 .comparison-grid .report-summary { display: contents; }
 .comparison-grid .report-summary h2 { grid-row: 2; align-self: end; }
@@ -245,6 +246,7 @@ button.gear-slot:hover, .gear-slot[aria-expanded="true"] { border-color: var(--i
 .damage-card-group { margin: 0.5rem 0; min-width: 0; }
 .damage-card-group h3, .layer-card-detail h3 { margin: 0 0 0.4rem; font-size: 0.85rem; }
 .damage-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(6.5rem, 1fr); gap: 0.4rem; overflow-x: auto; padding: 0.15rem 0.2rem 0.4rem; }
+.comparison-grid .damage-cards { grid-auto-columns: minmax(5.25rem, 1fr); }
 .damage-card { display: grid; gap: 0.18rem; text-align: left; min-width: 0; background: var(--panel); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.5rem; }
 .damage-card[aria-pressed="true"] { border-color: var(--accent); background: #30281e; }
 .damage-card:focus-visible { outline-offset: -2px; }
