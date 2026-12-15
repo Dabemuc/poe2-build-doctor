@@ -1,97 +1,120 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { layerLabels, type BreakdownUnit, type DamageSnapshot, type LayerId } from '../shared/analysis'
+import { computed, reactive } from 'vue'
+import { layerLabels, type DamageSnapshot, type LayerId, type LayerSection } from '../shared/analysis'
+import LayerSectionDetails from './LayerSectionDetails.vue'
+import { damageUnits, formatLayerValue, formatStageFactor } from './layer-format'
 
 const props = defineProps<{ report: DamageSnapshot }>()
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-const signed = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
+const selectedComponents = reactive<Partial<Record<LayerId, string>>>({})
 
 const explanations: Record<LayerId, string> = {
   base: 'Average base and added damage before conversion. Local weapon damage is part of the weapon base.',
-  conversion: 'PoB compares the base damage after conversion and gain as extra with the original base damage.',
+  conversion: 'PoB moves damage between types and adds any gain-as-extra damage.',
   increased: 'PoB adds increases and reductions for each damage type. Overall contributions are weighted by post-conversion base damage.',
-  more: 'PoB multiplies more and less modifiers and applies game rounding. The layer weights each result by its damage after increases.',
-  speed: 'The rate comes from the weapon or skill and can be adjusted by speed modifiers, cooldowns or skill-specific timing.',
-  crit: 'PoB weights the critical hit multiplier by the effective chance to crit.',
-  accuracy: 'PoB compares accuracy with enemy evasion and applies effects such as distance penalties or guaranteed hits.',
-  mitigation: 'Damage remaining after armour, resistances and penetration, weighted by damage before mitigation.',
-  taken: 'Damage after damage-taken modifiers divided by damage after mitigation.',
+  more: 'PoB multiplies more and less modifiers, applies any min/max damage modifiers, then rounds the hit.',
+  hitEffects: 'Skill-specific effects, lucky rolls, double damage and damage restrictions can change the non-critical hit.',
+  crit: 'PoB averages normal and critical hits using the effective critical hit chance.',
+  mitigation: 'Armour, resistances and penetration change the average damage that gets through.',
+  taken: 'Damage-taken modifiers apply to the damage left after mitigation.',
+  accuracy: 'PoB averages the damage over all attempts, including misses.',
+  speed: 'Multiplying damage per attempt by the effective hit rate converts it to damage per second.',
+  dpsEffects: 'PoB applies skill-specific DPS or quantity multipliers to the result.',
 }
 
 const layers = computed(() => Object.entries(layerLabels).flatMap(([key, label]) => {
   const id = key as LayerId
-  const value = props.report.layers[id]
-  if (id === 'accuracy' && !props.report.attack) return []
-  const factor = id !== 'base' && id !== 'speed'
-  const unit = id === 'base' ? 'number' : id === 'speed' ? 'rate' : id === 'accuracy' ? 'percent' : 'factor'
-  const display = value == null ? 'Unavailable' : format(unit === 'percent' ? 100 * value : value, unit)
-  return [{ id, label, value, factor, display, sections: props.report.layerBreakdowns[id] }]
+  const stage = props.report.damageStages[id]
+  if (!stage || (id === 'accuracy' && !props.report.attack && stage.factor === 1)) return []
+  const groups = new Map<string, LayerSection[]>()
+  const sections: LayerSection[] = []
+  for (const section of props.report.layerBreakdowns[id]) {
+    if (!section.component || !section.stage) {
+      sections.push(section)
+      continue
+    }
+    const hand = section.component.hand ?? ''
+    const group = groups.get(hand) ?? []
+    group.push(section)
+    groups.set(hand, group)
+  }
+
+  const cards = [...groups.values()].flat()
+  const selected = cards.find((card) => card.title === selectedComponents[id]) ?? cards[0]
+  return [{ id, label, stage, sections, groups: [...groups], selected }]
 }))
-
-function format(value: number, unit: BreakdownUnit) {
-  if (!Number.isFinite(value)) return 'Unavailable'
-  if (unit === 'factor') return `×${number.format(value)}`
-  if (unit === 'rate') return `${number.format(value)} / sec`
-  if (unit === 'percent') return `${number.format(value)}%`
-  if (unit === 'modifier') return `${signed.format(value)}%`
-  if (unit === 'points') return `${signed.format(value)} pp`
-  return number.format(value)
-}
-
-function factorBar(value: number) {
-  const width = Math.min(50, Math.abs(Math.log2(Math.max(0.0625, value))) * 12.5)
-  return { left: `${value < 1 ? 50 - width : 50}%`, width: `${width}%` }
-}
 </script>
 
 <template>
   <section class="panel report-panel" aria-labelledby="layers-title">
     <h2 id="layers-title">Damage layers</h2>
-    <p class="section-description">Open a layer to see its calculation. The centre line marks ×1.</p>
+    <p class="section-description">
+      Each row shows the damage after that step.
+      <template v-if="report.damageHandMode === 'average'">The totals average the two hands.</template>
+      <template v-if="report.damageHandMode === 'combined'">The totals add both hands.</template>
+    </p>
     <div class="layer-list">
       <details v-for="layer in layers" :key="layer.id" class="layer">
         <summary class="layer-row">
           <span class="layer-label">{{ layer.label }}</span>
           <span class="layer-result">
-            <span v-if="layer.factor && layer.value != null" class="factor-track" aria-hidden="true">
-              <span :class="{ penalty: layer.value < 1 }" :style="factorBar(layer.value)" />
-            </span>
-            <span v-else aria-hidden="true"></span>
-            <strong class="layer-value">{{ layer.display }}</strong>
+            <small v-if="layer.stage.factor != null" class="layer-factor">{{ formatStageFactor(layer.stage, layer.id) }}</small>
+            <strong class="layer-value">{{ formatLayerValue(layer.stage.output) }} <small>{{ damageUnits[layer.stage.unit] }}</small></strong>
           </span>
         </summary>
         <div class="layer-body">
           <p>{{ explanations[layer.id] }}</p>
-          <p v-if="!layer.sections?.length">PoB has no further breakdown for this skill and layer.</p>
+          <template v-if="layer.groups.length">
+            <div v-for="[hand, cards] in layer.groups" :key="hand" class="damage-card-group">
+              <h3 v-if="hand">{{ hand }}</h3>
+              <div class="damage-cards" role="group" :aria-label="hand || 'Damage types'">
+                <button
+                  v-for="card in cards"
+                  :key="card.title"
+                  class="damage-card"
+                  type="button"
+                  :aria-label="card.title"
+                  :aria-pressed="layer.selected?.title === card.title"
+                  :aria-controls="`layer-card-detail-${layer.id}`"
+                  @click="selectedComponents[layer.id] = card.title"
+                >
+                  <span>{{ card.component?.type }}</span>
+                  <span v-if="card.stage" class="damage-card-values">
+                    <strong>{{ formatLayerValue(card.stage.output) }}</strong>
+                    <small v-if="card.stage.factor != null">{{ formatStageFactor(card.stage, layer.id) }}</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <section
+              v-if="layer.selected"
+              :id="`layer-card-detail-${layer.id}`"
+              class="layer-card-detail"
+              :aria-label="`${layer.selected.title} calculation`"
+            >
+              <h3>{{ layer.selected.title }}</h3>
+              <LayerSectionDetails :key="layer.selected.title" :section="layer.selected" :layer="layer.id" />
+              <p v-if="!layer.selected.metrics.length && !layer.selected.steps.length && !layer.selected.sources.length">
+                PoB reported no further modifiers for this component.
+              </p>
+            </section>
+          </template>
           <details
             v-for="(section, index) in layer.sections"
             :key="section.title"
             :open="index === 0"
             class="layer-section"
           >
-            <summary>{{ section.title }}</summary>
-            <dl v-if="section.metrics.length" class="layer-metrics">
-              <div v-for="metric in section.metrics" :key="metric.label">
-                <dt>{{ metric.label }}</dt>
-                <dd>{{ format(metric.value, metric.unit) }}</dd>
-              </div>
-            </dl>
-            <ul v-if="section.steps.length" class="layer-steps">
-              <li v-for="(step, stepIndex) in section.steps" :key="stepIndex">{{ step }}</li>
-            </ul>
-            <details v-for="source in section.sources" :key="source.label" class="modifier-group">
-              <summary>
-                <span>{{ source.label }}</span>
-                <strong v-if="source.total != null">{{ format(source.total, source.unit) }}</strong>
-              </summary>
-              <ul>
-                <li v-for="(entry, entryIndex) in source.entries" :key="entryIndex">
-                  <span>{{ entry.label }} <small>{{ entry.stat }}</small></span>
-                  <strong>{{ format(entry.value, source.unit) }}</strong>
-                </li>
-              </ul>
-            </details>
+            <summary>
+              <span>{{ section.title }}</span>
+              <span v-if="section.stage" class="section-stage">
+                <small v-if="section.stage.factor != null">{{ formatStageFactor(section.stage, layer.id) }}</small>
+                <strong>{{ formatLayerValue(section.stage.output) }} <small>{{ damageUnits[section.stage.unit] }}</small></strong>
+              </span>
+              <strong v-else-if="section.contribution" class="section-stage">{{ formatLayerValue(section.contribution.value, section.contribution.unit) }}</strong>
+            </summary>
+            <LayerSectionDetails :section="section" :layer="layer.id" />
           </details>
+          <p v-if="!layer.groups.length && !layer.sections.length">PoB has no further breakdown for this skill and layer.</p>
         </div>
       </details>
     </div>

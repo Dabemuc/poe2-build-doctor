@@ -4,11 +4,13 @@ export type LayerId =
   | 'conversion'
   | 'increased'
   | 'more'
-  | 'speed'
+  | 'hitEffects'
   | 'crit'
-  | 'accuracy'
   | 'mitigation'
   | 'taken'
+  | 'accuracy'
+  | 'speed'
+  | 'dpsEffects'
 
 export type ProbeId = 'increased' | 'more' | 'speed' | 'crit-chance' | 'crit-bonus' | 'penetration' | 'accuracy'
 
@@ -35,8 +37,21 @@ export interface CharacterOverview {
 
 export type BreakdownUnit = 'number' | 'percent' | 'points' | 'modifier' | 'factor' | 'rate'
 
+export type DamageUnit = 'hit' | 'attempt' | 'dps'
+
+export interface DamageStage {
+  input?: number
+  inputUnit?: DamageUnit
+  factor?: number
+  output: number
+  unit: DamageUnit
+}
+
 export interface LayerSection {
   title: string
+  stage?: DamageStage
+  component?: { hand?: string; type: string }
+  contribution?: { value: number; unit: BreakdownUnit }
   metrics: { label: string; value: number; unit: BreakdownUnit }[]
   steps: string[]
   sources: {
@@ -57,6 +72,8 @@ export interface DamageSnapshot {
   choices: { id: number; name: string }[]
   penetrationType?: 'Fire' | 'Cold' | 'Lightning' | 'Chaos'
   layers: Partial<Record<LayerId, number | null>>
+  damageStages: Partial<Record<LayerId, DamageStage>>
+  damageHandMode?: 'combined' | 'average'
   layerBreakdowns: Record<LayerId, LayerSection[]>
   assumptions: { enemyLevel: number; armour: number; evasion: number }
   unsupported: { source: string; text: string }[]
@@ -80,9 +97,11 @@ export const layerLabels: Record<LayerId, string> = {
   conversion: 'Conversion and gain as extra',
   increased: 'Increased damage',
   more: 'More damage',
-  speed: 'Hit rate',
+  hitEffects: 'Other hit effects',
   crit: 'Critical hits',
-  accuracy: 'Hit chance',
   mitigation: 'Enemy mitigation',
   taken: 'Enemy damage taken',
+  accuracy: 'Hit chance',
+  speed: 'Hit rate',
+  dpsEffects: 'Skill DPS scaling',
 }

@@ -1,5 +1,5 @@
 local breakdown = {}
-local damageTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+local flow = require("damage-flow")
 local categories = {
 	Item = "Equipment and jewels",
 	Rune = "Equipment and jewels",
@@ -13,10 +13,6 @@ local function array()
 	return setmetatable({}, { __jsontype = "array" })
 end
 
-local function average(output, minimum, maximum)
-	return ((output[minimum] or 0) + (output[maximum] or 0)) / 2
-end
-
 function breakdown.traceHit(target, mods, cfg, names, increased, more)
 	target.doctorHit = {
 		increased = increased,
@@ -24,6 +20,16 @@ function breakdown.traceHit(target, mods, cfg, names, increased, more)
 		increasedMods = mods:Tabulate("INC", cfg, unpack(names)),
 		moreMods = mods:Tabulate("MORE", cfg, unpack(names)),
 	}
+end
+
+function breakdown.traceMoreResult(target, damage)
+	if target.doctorHit then target.doctorHit.result = damage end
+end
+
+function breakdown.traceMitigation(target, kind, pass, damage)
+	target.doctorMitigation = target.doctorMitigation or {}
+	target.doctorMitigation[kind] = target.doctorMitigation[kind] or {}
+	target.doctorMitigation[kind][pass] = damage
 end
 
 function breakdown.traceStat(target, key, mods, cfg, ...)
@@ -39,8 +45,8 @@ function breakdown.traceBase(target, kind, source, mods, enemy, cfg, addedMultip
 	target.doctorBase = target.doctorBase or {}
 	target.doctorBase[kind] = {
 		source = source.type and "Weapon or unarmed base" or "Skill base",
-		base = (average(source, kind .. "Min", kind .. "Max")
-			+ average(source, kind .. "BonusMin", kind .. "BonusMax")) * baseMultiplier,
+		base = (flow.average(source, kind .. "Min", kind .. "Max")
+			+ flow.average(source, kind .. "BonusMin", kind .. "BonusMax")) * baseMultiplier,
 		addedScale = addedMultiplier * baseMultiplier / 2,
 		added = mods:Tabulate("BASE", cfg, kind .. "Min", kind .. "Max"),
 		enemyAdded = enemy:Tabulate("BASE", cfg, "Self" .. kind .. "Min", "Self" .. kind .. "Max"),
@@ -99,10 +105,12 @@ local function addSources(target, mods, scale, unit)
 			local group = target.sources[category]
 			if not group then
 				group = { label = category, unit = unit, entries = array(), bySource = {} }
-				if unit ~= "modifier" then group.total = 0 end
+				group.total = unit == "modifier" and 1 or 0
 				target.sources[category] = group
 			end
-			if group.total ~= nil then
+			if unit == "modifier" then
+				group.total = group.total * (1 + value / 100)
+			else
 				group.total = group.total + value
 			end
 			local key = label .. "\n" .. stat
@@ -145,113 +153,143 @@ local function appendStat(target, stats, key, title, baseUnit)
 			local block = section(title .. " · " .. step.label)
 			addSources(block, trace[step.field], 1, step.unit)
 			finishSources(block)
+			local total = step.unit == "modifier" and 1 or 0
+			for _, group in ipairs(block.sources) do
+				if step.unit == "modifier" then
+					total = total * group.total
+				else
+					total = total + group.total
+				end
+			end
+			block.contribution = { value = total, unit = step.unit == "modifier" and "factor" or step.unit }
 			table.insert(target, block)
 		end
 	end
 end
 
-local function passDetails(sections, pass, totals)
+local function damageSection(pass, kind, input, output)
+	local title = pass.label and pass.label .. " · " .. kind or kind
+	local block = section(title)
+	block.component = { hand = pass.label, type = kind }
+	block.stage = flow.stage(input, output, "hit")
+	return block
+end
+
+local function componentDetails(sections, pass, part, convertedTotal)
+	local output, detail, kind = pass.output, pass.breakdown, part.kind
+	local baseTrace = detail.doctorBase and detail.doctorBase[kind]
+	local conversion = detail.doctorConversion and detail.doctorConversion[kind]
+	local hit = detail[kind] and detail[kind].doctorHit
+	local enemy = detail[kind .. "EffMult"]
+
+	if baseTrace then
+		local block = damageSection(pass, kind, nil, part.base)
+		metric(block.metrics, baseTrace.source, baseTrace.base, "number")
+		metric(block.metrics, "Added damage after scaling", part.base - baseTrace.base, "number")
+		addSources(block, baseTrace.added, baseTrace.addedScale, "number")
+		addSources(block, baseTrace.enemyAdded, baseTrace.addedScale, "number")
+		finishSources(block)
+		table.insert(sections.base, block)
+	end
+	if conversion then
+		local block = damageSection(pass, kind, part.base, part.conversion)
+		metric(block.metrics, "Retained in this type", conversion.retained, "number")
+		metric(block.metrics, "Converted in", conversion.converted, "number")
+		metric(block.metrics, "Gained as extra", conversion.extra, "number")
+		table.insert(sections.conversion, block)
+	end
+	if part.conversion > 0 then
+		local increased = damageSection(pass, kind, part.conversion, part.increased)
+		metric(increased.metrics, "Share of post-conversion base", part.conversion / convertedTotal * 100, "percent")
+		if hit then addSources(increased, hit.increasedMods, 1, "points") end
+		finishSources(increased)
+		table.insert(sections.increased, increased)
+
+		local more = damageSection(pass, kind, part.increased, part.more)
+		if hit then
+			if math.abs((more.stage.factor or 0) - hit.more) > 1e-9 then
+				metric(more.metrics, "PoB more factor before hit rounding and range modifiers", hit.more, "factor")
+			end
+			addSources(more, hit.moreMods, 1, "modifier")
+		end
+		finishSources(more)
+		table.insert(sections.more, more)
+	end
+	if math.abs(part.more - part.hitEffects) > 1e-9 then
+		local block = damageSection(pass, kind, part.more, part.hitEffects)
+		if output.DoubleDamageChance and output.DoubleDamageChance > 0 then
+			metric(block.metrics, "Chance to deal double damage", output.DoubleDamageChance, "percent")
+		end
+		if output.TripleDamageChance and output.TripleDamageChance > 0 then
+			metric(block.metrics, "Chance to deal triple damage", output.TripleDamageChance, "percent")
+		end
+		table.insert(sections.hitEffects, block)
+	end
+	if part.crit > 0 then
+		local mitigation = damageSection(pass, kind, part.crit, part.mitigation)
+		metric(mitigation.metrics, "Mitigation multiplier on a non-critical hit", enemy and enemy.doctorMitigation or 1, "factor")
+		addSteps(mitigation, enemy and enemy.doctorResistanceSteps)
+		table.insert(sections.mitigation, mitigation)
+
+		local taken = damageSection(pass, kind, part.mitigation, part.taken)
+		metric(taken.metrics, "Increased or reduced damage taken on a non-critical hit", enemy and enemy.doctorTakenIncrease or 0, "modifier")
+		metric(taken.metrics, "More or less damage taken multiplier on a non-critical hit", enemy and enemy.doctorTakenMore or 1, "factor")
+		table.insert(sections.taken, taken)
+	end
+end
+
+local function passDetails(sections, pass, totals, rate)
 	local output, detail = pass.output, pass.breakdown
 	local stats = detail.doctorStats or {}
 	local prefix = pass.label and pass.label .. " · " or ""
-	for _, kind in ipairs(damageTypes) do
-		local name = prefix .. kind
-		local base = average(output, kind .. "MinBase", kind .. "MaxBase")
-		local converted = average(output, kind .. "SummedMinBase", kind .. "SummedMaxBase")
-		local preEnemy = output[kind .. "StoredCombinedAvg"] or 0
-		local baseTrace = detail.doctorBase and detail.doctorBase[kind]
-		local conversion = detail.doctorConversion and detail.doctorConversion[kind]
-		local hit = detail[kind] and detail[kind].doctorHit
-		local enemy = detail[kind .. "EffMult"]
-
-		if baseTrace then
-			local block = section(name)
-			metric(block.metrics, baseTrace.source, baseTrace.base, "number")
-			metric(block.metrics, "Added damage after scaling", base - baseTrace.base, "number")
-			metric(block.metrics, "Average base hit", base, "number")
-			addSources(block, baseTrace.added, baseTrace.addedScale, "number")
-			addSources(block, baseTrace.enemyAdded, baseTrace.addedScale, "number")
-			finishSources(block)
-			table.insert(sections.base, block)
-		end
-		if conversion then
-			local block = section(name)
-			metric(block.metrics, "Original base damage", base, "number")
-			metric(block.metrics, "Retained in this type", conversion.retained, "number")
-			metric(block.metrics, "Converted in", conversion.converted, "number")
-			metric(block.metrics, "Gained as extra", conversion.extra, "number")
-			metric(block.metrics, "Resulting base damage", converted, "number")
-			table.insert(sections.conversion, block)
-		end
-		if hit then
-			local increased = section(name)
-			metric(increased.metrics, "Share of post-conversion base", converted / totals.converted * 100, "percent")
-			metric(increased.metrics, "Applied increased damage factor", hit.increased, "factor")
-			addSources(increased, hit.increasedMods, 1, "modifier")
-			finishSources(increased)
-			table.insert(sections.increased, increased)
-
-			local more = section(name)
-			metric(more.metrics, "Damage after increases", converted * hit.increased, "number")
-			metric(more.metrics, "Applied more damage factor", hit.more, "factor")
-			addSources(more, hit.moreMods, 1, "modifier")
-			finishSources(more)
-			table.insert(sections.more, more)
-		end
-		if preEnemy > 0 then
-			local mitigation = section(name)
-			metric(mitigation.metrics, "Average damage before enemy modifiers", preEnemy, "number")
-			metric(mitigation.metrics, "Effective mitigation on a non-critical hit", enemy and enemy.doctorMitigation or 1, "factor")
-			addSteps(mitigation, enemy and enemy.doctorResistanceSteps)
-			table.insert(sections.mitigation, mitigation)
-
-			local taken = section(name)
-			metric(taken.metrics, "Increased or reduced damage taken", enemy and enemy.doctorTakenIncrease or 0, "modifier")
-			metric(taken.metrics, "More or less damage taken", enemy and enemy.doctorTakenMore or 1, "factor")
-			table.insert(sections.taken, taken)
-		end
+	for _, part in ipairs(pass.components) do
+		componentDetails(sections, pass, part, totals.conversion)
 	end
 
 	local speed = section(pass.label or "Skill")
+	speed.stage = flow.stage(pass.totals.accuracy, pass.totals.accuracy * rate, "dps", rate, "attempt")
 	metric(speed.metrics, "Attack or cast rate", output.Speed, "rate")
 	addSteps(speed, detail.Speed)
-	if #speed.metrics > 0 or #speed.steps > 0 then table.insert(sections.speed, speed) end
+	table.insert(sections.speed, speed)
 	appendStat(sections.speed, stats, "Speed", prefix .. "Attack or cast speed")
 
 	local crit = section(pass.label or "Skill")
+	crit.stage = flow.stage(pass.totals.hitEffects, pass.totals.crit, "hit")
 	metric(crit.metrics, "Effective crit chance", output.CritChance, "percent")
 	metric(crit.metrics, "Critical hit multiplier", output.CritMultiplier, "factor")
-	metric(crit.metrics, "Average critical hit factor", output.CritEffect, "factor")
 	addSteps(crit, detail.CritChance)
 	addSteps(crit, detail.CritMultiplier)
 	addSteps(crit, detail.CritEffect)
-	if #crit.metrics > 0 then table.insert(sections.crit, crit) end
+	table.insert(sections.crit, crit)
 	appendStat(sections.crit, stats, "CritChance", prefix .. "Critical hit chance", "points")
 	appendStat(sections.crit, stats, "CritMultiplier", prefix .. "Critical damage bonus", "points")
 
 	local accuracy = section(pass.label or "Skill")
+	accuracy.stage = flow.stage(pass.totals.taken, pass.totals.accuracy, "attempt", nil, "hit")
 	metric(accuracy.metrics, "Accuracy rating", output.Accuracy, "number")
 	metric(accuracy.metrics, "Chance to hit", output.HitChance, "percent")
 	addSteps(accuracy, detail.Accuracy)
 	addSteps(accuracy, detail.HitChance or detail.AccuracyHitChance)
-	if #accuracy.metrics > 0 then table.insert(sections.accuracy, accuracy) end
+	table.insert(sections.accuracy, accuracy)
 	appendStat(sections.accuracy, stats, "Accuracy", prefix .. "Accuracy", "number")
 end
 
-function breakdown.report(output, detail, passes, totals)
+function breakdown.report(detail, passes, result)
 	local layers = {
 		base = array(), conversion = array(), increased = array(), more = array(),
-		speed = array(), crit = array(), accuracy = array(), mitigation = array(), taken = array(),
+		hitEffects = array(), crit = array(), mitigation = array(), taken = array(),
+		accuracy = array(), speed = array(), dpsEffects = array(),
 	}
 
 	local overall = section("Weighted contribution by source")
 	for _, pass in ipairs(passes) do
-		passDetails(layers, pass, totals)
-		if totals.converted > 0 then
-			for _, kind in ipairs(damageTypes) do
-				local hit = pass.breakdown[kind] and pass.breakdown[kind].doctorHit
+		passDetails(layers, pass, result.totals, result.rate)
+		if result.totals.conversion > 0 then
+			for _, part in ipairs(pass.components) do
+				local data = pass.breakdown[part.kind]
+				local hit = data and data.doctorHit
 				if hit then
-					local weight = average(pass.output, kind .. "SummedMinBase", kind .. "SummedMaxBase") / totals.converted
+					local weight = part.conversion / (result.totals.conversion * result.divisor)
 					addSources(overall, hit.increasedMods, weight, "points")
 				end
 			end
@@ -259,26 +297,15 @@ function breakdown.report(output, detail, passes, totals)
 	end
 	finishSources(overall)
 	if #overall.sources > 0 then
-		metric(overall.metrics, "Net increased or reduced damage", (totals.increased / totals.converted - 1) * 100, "points")
+		overall.stage = result.stages.increased
+		metric(overall.metrics, "Net increased or reduced damage", (overall.stage.factor - 1) * 100, "points")
 		table.insert(layers.increased, 1, overall)
 	end
-	if totals.beforeEnemy > 0 then
-		local mitigation = section("Weighted result")
-		metric(mitigation.metrics, "Average damage before mitigation", totals.beforeEnemy / totals.hands, "number")
-		metric(mitigation.metrics, "Average damage after mitigation", totals.afterMitigation / totals.hands, "number")
-		table.insert(layers.mitigation, 1, mitigation)
-
-		local taken = section("Weighted result")
-		metric(taken.metrics, "Average damage before damage taken modifiers", totals.afterMitigation / totals.hands, "number")
-		metric(taken.metrics, "Average damage after damage taken modifiers", totals.afterTaken / totals.hands, "number")
-		table.insert(layers.taken, 1, taken)
-	end
-
-	if output.HitSpeed and output.HitSpeed ~= output.Speed then
-		local speed = section("Effective hit rate")
-		metric(speed.metrics, "Hits per second", output.HitSpeed, "rate")
-		addSteps(speed, detail.HitSpeed)
-		table.insert(layers.speed, 1, speed)
+	if result.stages.dpsEffects then
+		local effects = section("PoB hit DPS calculation")
+		effects.stage = result.stages.dpsEffects
+		addSteps(effects, detail.TotalDPS)
+		table.insert(layers.dpsEffects, effects)
 	end
 
 	return layers

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { layerLabels, type EnemyPreset, type LayerId, type ProbeId } from '../shared/analysis'
+import { layerLabels, type EnemyPreset, type ProbeId } from '../shared/analysis'
 import advice from './advice.v1.json'
 import { useAnalysisStore } from './analysis-store'
 import CharacterGear from './CharacterGear.vue'
@@ -11,7 +11,7 @@ const report = computed(() => analysis.report)
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const dpsNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const percent = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero', maximumFractionDigits: 2 })
-const probeLayers: Record<ProbeId, LayerId> = {
+const probeLayers: Record<ProbeId, keyof typeof advice> = {
   increased: 'increased',
   more: 'more',
   speed: 'speed',

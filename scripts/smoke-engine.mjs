@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { decodeEngineAsset } from '../engine/assets.ts'
 import { createRuntime, decodeBuildCode } from '../engine/runtime.ts'
+import { layerLabels } from '../shared/analysis.ts'
 
 const directory = 'public/engine'
 const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'))
@@ -54,6 +55,25 @@ try {
       }
       assert(Math.abs(actual - expected) <= expected * 0.0001, `${fixture.name}: ${actual} vs native ${expected}`)
       const report = runtime.analyse({ preset: 'boss' })
+      const { damageStages } = report
+      let running
+      for (const id of Object.keys(layerLabels)) {
+        const stage = damageStages[id]
+        if (!stage) continue
+        if (running != null) {
+          assert(Math.abs(stage.input - running) < Math.max(1, running) * 1e-9, `${id} must start at the previous output`)
+        }
+        running = stage.output
+      }
+      assert.equal(running, report.dps, 'The last stage must equal PoB hit DPS')
+      assert.equal(damageStages.accuracy.unit, 'attempt')
+      assert.equal(damageStages.speed.unit, 'dps')
+      const divisor = report.damageHandMode === 'average' ? 2 : 1
+      for (const id of ['base', 'conversion', 'increased', 'more', 'mitigation', 'taken']) {
+        const components = report.layerBreakdowns[id].filter(({ component }) => component)
+        const sum = components.reduce((total, { stage }) => total + stage.output, 0) / divisor
+        assert(Math.abs(sum - damageStages[id].output) < Math.max(1, sum) * 1e-9, `${id} cards must reconcile with the layer total`)
+      }
       assert(report.character.className, 'The report should identify the character class')
       if (filename === 'crit.build.json') {
         assert.deepEqual(report.character.gear, [{

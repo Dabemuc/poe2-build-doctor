@@ -1,6 +1,6 @@
 local json = require("dkjson")
 local damageBreakdown = require("damage-breakdown")
-local damageTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+local damageFlow = require("damage-flow")
 local modifierLists = { "implicitModLines", "explicitModLines", "enchantModLines", "runeModLines", "classRequirementModLines" }
 local presets = { boss = "Boss", map = "None" }
 
@@ -15,7 +15,6 @@ function LoadModule(name, ...)
 		local effMult = breakdown.effMult
 		function breakdown.effMult(damageType, resist, pen, taken, mult, takenMore, sourceRes, useRes, invertChance, minPen, effectiveResist, ...)
 			local lines = effMult(damageType, resist, pen, taken, mult, takenMore, sourceRes, useRes, invertChance, minPen, effectiveResist, ...)
-			lines.doctorDamageTaken = (1 + taken / 100) * takenMore
 			lines.doctorTakenIncrease = taken
 			lines.doctorTakenMore = takenMore
 			lines.doctorMitigation = useRes and effectiveResist and 1 - effectiveResist / 100 or 1
@@ -133,47 +132,6 @@ local function reportActor(env)
 	return player
 end
 
-local function ratio(numerator, denominator)
-	if denominator > 0 then return numerator / denominator end
-end
-
-local function average(output, minimum, maximum)
-	return ((output[minimum] or 0) + (output[maximum] or 0)) / 2
-end
-
-local function damageFactor(row, field)
-	return tonumber(row and row[field] and row[field]:match("^x (.+)$")) or 1
-end
-
-local function addPass(totals, output, breakdown)
-	totals.hands = totals.hands + 1
-	for _, kind in ipairs(damageTypes) do
-		local base = average(output, kind .. "MinBase", kind .. "MaxBase")
-		local converted = average(output, kind .. "SummedMinBase", kind .. "SummedMaxBase")
-		local rows = breakdown[kind] and breakdown[kind].damageTypes or {}
-		local row = rows[1]
-		local increased = converted * damageFactor(row, "inc")
-		local more = increased * damageFactor(row, "more")
-		local beforeEnemy = output[kind .. "StoredCombinedAvg"] or 0
-		local critChance = (output.CritChance or 0) / 100
-		local effective = (output[kind .. "HitAverage"] or 0) * (1 - critChance)
-			+ (output[kind .. "CritAverage"] or 0) * critChance
-		local effBreakdown = breakdown[kind .. "EffMult"]
-		local taken = effBreakdown and effBreakdown.doctorDamageTaken or 1
-		totals.base = totals.base + base
-		totals.converted = totals.converted + converted
-		totals.increased = totals.increased + increased
-		totals.more = totals.more + more
-		totals.beforeEnemy = totals.beforeEnemy + beforeEnemy
-		totals.afterMitigation = totals.afterMitigation + (taken > 0 and effective / taken or 0)
-		totals.afterTaken = totals.afterTaken + effective
-		totals.crit = totals.crit + (output.CritEffect or 1) * more
-		if kind ~= "Physical" then
-			totals.resistible[kind] = (totals.resistible[kind] or 0) + beforeEnemy
-		end
-	end
-end
-
 function doctorConfigure(preset, group)
 	assert(presets[preset], "Unknown enemy preset")
 	if group and group ~= 0 then
@@ -197,10 +155,6 @@ function doctorReport()
 	local actor = reportActor(env)
 	local output, breakdown = actor.output, actor.breakdown
 	local attack = skillFlags(actor.mainSkill).attack == true
-	local totals = {
-		hands = 0, base = 0, converted = 0, increased = 0, more = 0, crit = 0,
-		beforeEnemy = 0, afterMitigation = 0, afterTaken = 0, resistible = {},
-	}
 	local passes = {}
 	if breakdown.MainHand or breakdown.OffHand then
 		if breakdown.MainHand then
@@ -212,15 +166,13 @@ function doctorReport()
 	else
 		table.insert(passes, { output = output, breakdown = breakdown })
 	end
-	for _, pass in ipairs(passes) do
-		addPass(totals, pass.output, pass.breakdown)
-	end
+	local damage = damageFlow.report(output, breakdown, passes)
 
 	local penetrationType
 	local dominantDamage = 0
-	for _, kind in ipairs(damageTypes) do
-		if (totals.resistible[kind] or 0) > dominantDamage then
-			dominantDamage = totals.resistible[kind]
+	for _, kind in ipairs(damageFlow.damageTypes) do
+		if (damage.resistible[kind] or 0) > dominantDamage then
+			dominantDamage = damage.resistible[kind]
 			penetrationType = kind
 		end
 	end
@@ -236,17 +188,19 @@ function doctorReport()
 		totem = skillFlags(env.player.mainSkill).totem == true,
 		penetrationType = penetrationType,
 		layers = {
-			base = totals.base / totals.hands,
-			conversion = ratio(totals.converted, totals.base),
-			increased = ratio(totals.increased, totals.converted),
-			more = ratio(totals.more, totals.increased),
-			speed = output.HitSpeed or output.Speed,
-			crit = output.CritEffect or ratio(totals.crit, totals.more),
-			accuracy = attack and output.HitChance and output.HitChance / 100 or nil,
-			mitigation = ratio(totals.afterMitigation, totals.beforeEnemy),
-			taken = ratio(totals.afterTaken, totals.afterMitigation),
+			base = damage.stages.base.output,
+			conversion = damage.stages.conversion.factor,
+			increased = damage.stages.increased.factor,
+			more = damage.stages.more.factor,
+			speed = damage.rate,
+			crit = damage.stages.crit.factor,
+			accuracy = attack and damage.stages.accuracy.factor or nil,
+			mitigation = damage.stages.mitigation.factor,
+			taken = damage.stages.taken.factor,
 		},
-		layerBreakdowns = damageBreakdown.report(output, breakdown, passes, totals),
+		damageStages = damage.stages,
+		damageHandMode = #passes > 1 and (damage.divisor == 1 and "combined" or "average") or nil,
+		layerBreakdowns = damageBreakdown.report(breakdown, passes, damage),
 		assumptions = {
 			enemyLevel = env.enemyLevel,
 			armour = enemyDB:Override(nil, "Armour") or calcLib.val(enemyDB, "Armour"),

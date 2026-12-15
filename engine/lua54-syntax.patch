@@ -355,6 +355,19 @@
 +					DoctorBreakdown.traceConversion(breakdown, damageType, (baseMin + baseMax) * convMult / 2,
 +						(convertedMin + convertedMax) / 2, (gainedMin + gainedMax) / 2)
 +				end
-@@ -5557 +5578 @@
+@@ -4390,0 +4412,3 @@
++						if DoctorBreakdown then
++							DoctorBreakdown.traceMoreResult(breakdown[damageType], (damageTypeHitMin + damageTypeHitMax) / 2)
++						end
+@@ -4565,0 +4590,4 @@
++						if DoctorBreakdown and breakdown then
++							DoctorBreakdown.traceMitigation(breakdown, damageType, pass,
++								damageTypeHitAvg * (usesResistance and 1 - effectiveResist / 100 or 1))
++						end
+@@ -4979,0 +5008,3 @@
++		if DoctorBreakdown and breakdown then
++			breakdown.doctorHitsTogether = skillFlags.bothWeaponAttack and skillData.combinesHitsWhenDualWielding
++		end
+@@ -5557 +5588 @@
 -		local critMetatable = { __index = |_, key| -> skillCfg.skillCond[key] or cfg.skillCond[key] }
 +		local critMetatable = { __index = function(_, key) return skillCfg.skillCond[key] or cfg.skillCond[key] end }
