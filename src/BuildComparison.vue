@@ -27,6 +27,14 @@ const insightBuildId = ref<number>()
 const comparing = computed(() => analysis.builds.length > 1)
 const disabled = computed(() => analysis.busy || props.importing)
 const baseline = computed(() => analysis.builds[0]?.report.dps ?? 0)
+const savedNames = computed(() => {
+  const names = new Map<number, string>()
+  for (const build of analysis.builds) {
+    const entry = saved.findSaved(build)
+    if (entry) names.set(build.id, entry.name)
+  }
+  return names
+})
 const probeOrder: ProbeId[] = ['increased', 'more', 'speed', 'crit-chance', 'crit-bonus', 'penetration', 'accuracy']
 const probeIds = computed(() => probeOrder.filter((id) =>
   analysis.builds.some(({ report }) => report.probes.some((probe) => probe.id === id)),
@@ -73,8 +81,9 @@ async function removeBuild(id: number) {
 }
 
 async function openSaveDialog(build: AnalysedBuild) {
+  if (savedNames.value.has(build.id)) return
   savingBuild.value = build
-  saveName.value = (build.savedName || buildTitle(build.report)).slice(0, maxSavedBuildNameLength)
+  saveName.value = buildTitle(build.report).slice(0, maxSavedBuildNameLength)
   saveError.value = ''
   saveStatus.value = ''
   await nextTick()
@@ -125,7 +134,7 @@ defineExpose({ scrollToBuild })
     <p v-if="analysis.busy && !importing" class="update-message" role="status">Recalculating…</p>
     <p v-if="analysis.error" class="error" role="alert">{{ analysis.error }}</p>
     <p v-if="saveStatus" class="update-message" role="status">{{ saveStatus }}</p>
-    <ComparisonInsights v-if="comparing" v-model="insightBuildId" :builds="analysis.builds" />
+    <ComparisonInsights v-if="comparing" v-model="insightBuildId" :builds="analysis.builds" :saved-names="savedNames" />
     <div
       ref="scroller"
       :class="{ 'comparison-scroll': comparing }"
@@ -144,7 +153,7 @@ defineExpose({ scrollToBuild })
           :key="build.id"
           :data-build-id="build.id"
           :report="build.report"
-          :saved-name="build.savedName"
+          :saved-name="savedNames.get(build.id)"
           :busy="disabled"
           :comparison="comparing ? { index, baseline, layerIds, expanded, panels, probeIds, probeScale } : undefined"
           @change-preset="analysis.changePreset"

@@ -40,9 +40,21 @@ function readEntry(raw: string, id: string): SavedBuild | undefined {
   }
 }
 
+function sameSource(first: BuildSource, second: BuildSource) {
+  if ('code' in first) {
+    return 'code' in second && first.code.trim().replace(/=+$/, '') === second.code.trim().replace(/=+$/, '')
+  }
+  return 'planner' in second && first.level === second.level && first.planner.trim() === second.planner.trim()
+}
+
 export const useSavedBuildsStore = defineStore('saved-builds', () => {
   const entries = shallowRef<SavedBuild[]>([])
   const error = ref('')
+
+  function findSaved(build: AnalysedBuild) {
+    return entries.value.find((entry) => entry.id === build.savedId)
+      ?? entries.value.find((entry) => sameSource(entry.source, build.source))
+  }
 
   function refresh() {
     try {
@@ -91,5 +103,5 @@ export const useSavedBuildsStore = defineStore('saved-builds', () => {
     if (event.key === null || event.key.startsWith(keyPrefix)) refresh()
   }
 
-  return { entries, error, refresh, save, remove, onStorage }
+  return { entries, error, findSaved, refresh, save, remove, onStorage }
 })

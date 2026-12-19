@@ -102,6 +102,7 @@ textarea::placeholder { color: #a0a5ae; }
 .saved-build-list { list-style: none; margin: 0.7rem 0 0; padding: 0; }
 .saved-build-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem 0.75rem; padding: 0.55rem 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .saved-build-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.saved-build-label { align-self: center; padding-inline: 0.35rem; color: var(--positive); font-size: 0.82rem; font-weight: 600; }
 .save-build-dialog { width: min(27rem, calc(100% - 2rem)); color: inherit; }
 .save-build-dialog::backdrop { background: #101113b8; }
 .save-build-dialog label { display: block; margin-top: 0.9rem; }

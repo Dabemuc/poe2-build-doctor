@@ -87,7 +87,8 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
       <div v-if="comparison" class="comparison-build-tools">
         <span>{{ comparison.index === 0 ? 'Baseline' : `Build ${comparison.index + 1}` }}</span>
         <div class="saved-build-actions">
-          <button type="button" class="button button-subtle" :disabled="busy"
+          <span v-if="savedName" class="saved-build-label">Saved</span>
+          <button v-else type="button" class="button button-subtle" :disabled="busy"
             :aria-label="`Save build ${comparison.index + 1}`" @click="emit('save')">Save build</button>
           <button type="button" class="button button-subtle" :disabled="busy"
             :aria-label="`Remove build ${comparison.index + 1}`" @click="emit('remove')">Remove</button>
@@ -106,9 +107,12 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
         </p>
       </div>
       <div class="report-controls">
-        <button v-if="!comparison" type="button" class="button button-subtle report-save" :disabled="busy" @click="emit('save')">
-          Save build
-        </button>
+        <template v-if="!comparison">
+          <span v-if="savedName" class="saved-build-label report-save">Saved</span>
+          <button v-else type="button" class="button button-subtle report-save" :disabled="busy" @click="emit('save')">
+            Save build
+          </button>
+        </template>
         <EnemyPresetControls v-if="!comparison" :preset="report.config.preset" :disabled="busy" @change="emit('changePreset', $event)" />
         <label v-if="report.choices.length" :for="`${idPrefix}-main-skill`">
           Main skill

@@ -5,7 +5,7 @@ import { damageGroups, damageMix, largestDamageGaps, mechanicDifferences } from 
 import { formatLayerValue } from './layer-format'
 import { buildTitle } from './build-title'
 
-const props = defineProps<{ builds: AnalysedBuild[] }>()
+const props = defineProps<{ builds: AnalysedBuild[]; savedNames: ReadonlyMap<number, string> }>()
 const selectedId = defineModel<number>()
 const id = useId()
 const baseline = computed(() => props.builds[0])
@@ -39,7 +39,7 @@ const dpsChange = computed(() => {
         Compare with baseline
         <select v-model="selectedId">
           <option v-for="(build, index) in alternatives" :key="build.id" :value="build.id">
-            Build {{ index + 2 }} · {{ build.savedName || buildTitle(build.report) }}
+            Build {{ index + 2 }} · {{ savedNames.get(build.id) || buildTitle(build.report) }}
           </option>
         </select>
       </label>
