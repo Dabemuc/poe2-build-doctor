@@ -5,12 +5,14 @@ import advice from './advice.v1.json'
 import CharacterGear from './CharacterGear.vue'
 import DamageLayers from './DamageLayers.vue'
 import EnemyPresetControls from './EnemyPresetControls.vue'
+import { buildTitle } from './build-title'
 
 type ReportPanel = 'assumptions' | 'unsupported'
 
 const props = defineProps<{
   report: AnalysisReport
   busy: boolean
+  savedName?: string
   comparison?: {
     index: number
     baseline: number
@@ -25,6 +27,7 @@ const emit = defineEmits<{
   changePreset: [preset: EnemyPreset]
   changeSkill: [group: number]
   remove: []
+  save: []
   toggleLayer: [id: LayerId]
   togglePanel: [panel: ReportPanel]
 }>()
@@ -83,20 +86,18 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
     <div class="report-hero panel">
       <div v-if="comparison" class="comparison-build-tools">
         <span>{{ comparison.index === 0 ? 'Baseline' : `Build ${comparison.index + 1}` }}</span>
-        <button
-          type="button"
-          class="button button-subtle"
-          :disabled="busy"
-          :aria-label="`Remove build ${comparison.index + 1}`"
-          @click="emit('remove')"
-        >Remove</button>
+        <div class="saved-build-actions">
+          <button type="button" class="button button-subtle" :disabled="busy"
+            :aria-label="`Save build ${comparison.index + 1}`" @click="emit('save')">Save build</button>
+          <button type="button" class="button button-subtle" :disabled="busy"
+            :aria-label="`Remove build ${comparison.index + 1}`" @click="emit('remove')">Remove</button>
+        </div>
       </div>
       <div class="report-summary">
-        <h2 v-if="report.planner">
-          {{ report.planner.title }}
-          <small class="planner-estimate">Build Planner estimate · Level {{ report.character.level }}</small>
+        <h2>
+          {{ savedName || buildTitle(report) }}
+          <small v-if="report.planner" class="planner-estimate">Build Planner estimate · Level {{ report.character.level }}</small>
         </h2>
-        <h2 v-else>{{ report.skill }} {{ report.character.ascendancy || report.character.className }} · Level {{ report.character.level }}</h2>
         <p v-if="report.dps > 0" class="dps-number">{{ number.format(report.dps) }} <span>hit DPS</span></p>
         <p v-else-if="comparison" class="dps-number">0 <span>hit DPS</span></p>
         <p v-else class="no-damage">PoB returned no hit DPS for this skill.</p>
@@ -105,6 +106,9 @@ function togglePanel(event: MouseEvent, panel: ReportPanel) {
         </p>
       </div>
       <div class="report-controls">
+        <button v-if="!comparison" type="button" class="button button-subtle report-save" :disabled="busy" @click="emit('save')">
+          Save build
+        </button>
         <EnemyPresetControls v-if="!comparison" :preset="report.config.preset" :disabled="busy" @change="emit('changePreset', $event)" />
         <label v-if="report.choices.length" :for="`${idPrefix}-main-skill`">
           Main skill

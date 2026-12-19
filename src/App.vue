@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import fixture from '../fixtures/spell.build.json'
 import { maxCodeLength } from '../shared/build-input'
 import { useAnalysisStore } from './analysis-store'
 import { useBuildStore } from './build-store'
+import { useSavedBuildsStore, type SavedBuild } from './saved-builds-store'
 import BuildComparison from './BuildComparison.vue'
+import SavedBuilds from './SavedBuilds.vue'
 
 const build = useBuildStore()
 const analysis = useAnalysisStore()
+const saved = useSavedBuildsStore()
 const inputField = ref<HTMLTextAreaElement>()
 const reportHeading = ref<HTMLElement>()
 const addButton = ref<HTMLButtonElement>()
@@ -19,7 +22,12 @@ const hasReport = computed(() => analysis.builds.length > 0)
 const busy = computed(() => build.busy || analysis.busy)
 const importError = computed(() => build.error || (!hasReport.value ? analysis.error : ''))
 
-onMounted(analysis.warmUp)
+onMounted(() => {
+  saved.refresh()
+  window.addEventListener('storage', saved.onStorage)
+  void analysis.warmUp()
+})
+onBeforeUnmount(() => window.removeEventListener('storage', saved.onStorage))
 
 function selectPlannerFile(event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return
@@ -43,13 +51,15 @@ function clearPlannerFile() {
   plannerLevel.value = ''
 }
 
-async function analyse(example = false) {
+async function analyse(example = false, savedBuild?: SavedBuild) {
   if (busy.value) return
   build.busy = true
   build.error = ''
   let id: number | undefined
   try {
-    if (!example && plannerFile.value) {
+    if (savedBuild) {
+      id = await analysis.add(savedBuild.source, savedBuild.name, savedBuild)
+    } else if (!example && plannerFile.value) {
       const source = await plannerFile.value.text()
       id = await analysis.add({ planner: source, level: plannerLevel.value || undefined }, plannerFile.value.name)
     } else {
@@ -176,6 +186,8 @@ async function startOver() {
           </div>
           <p v-if="importError" role="alert" class="error">{{ importError }}</p>
         </form>
+
+        <SavedBuilds :comparing="adding" :busy="busy" @open="analyse(false, $event)" />
 
         <p class="engine-status" role="status">
           <span class="status-dot" :class="{ ready: analysis.version && !build.busy }" aria-hidden="true"></span>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { layerLabels, type LayerId, type ProbeId } from '../shared/analysis'
-import { useAnalysisStore } from './analysis-store'
+import { useAnalysisStore, type AnalysedBuild } from './analysis-store'
+import { maxSavedBuildNameLength, useSavedBuildsStore } from './saved-builds-store'
+import { buildTitle } from './build-title'
 import { reportStage } from './layer-format'
 import DamageReport from './DamageReport.vue'
 import EnemyPresetControls from './EnemyPresetControls.vue'
@@ -9,6 +11,12 @@ import ComparisonInsights from './ComparisonInsights.vue'
 
 const props = defineProps<{ importing: boolean }>()
 const analysis = useAnalysisStore()
+const saved = useSavedBuildsStore()
+const saveDialog = useTemplateRef<HTMLDialogElement>('saveDialog')
+const savingBuild = ref<AnalysedBuild>()
+const saveName = ref('')
+const saveError = ref('')
+const saveStatus = ref('')
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const track = useTemplateRef<HTMLElement>('track')
 const expanded = reactive(new Set<LayerId>())
@@ -64,6 +72,26 @@ async function removeBuild(id: number) {
   scroller.value?.focus({ preventScroll: true })
 }
 
+async function openSaveDialog(build: AnalysedBuild) {
+  savingBuild.value = build
+  saveName.value = (build.savedName || buildTitle(build.report)).slice(0, maxSavedBuildNameLength)
+  saveError.value = ''
+  saveStatus.value = ''
+  await nextTick()
+  saveDialog.value?.showModal()
+}
+
+function saveBuild() {
+  if (!savingBuild.value) return
+  try {
+    saved.save(savingBuild.value, saveName.value)
+    saveStatus.value = `Saved “${saveName.value.trim()}” in this browser.`
+    saveDialog.value?.close()
+  } catch (error) {
+    saveError.value = error instanceof Error ? error.message : 'Could not save this build.'
+  }
+}
+
 let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(refreshNavigation)
@@ -96,6 +124,7 @@ defineExpose({ scrollToBuild })
     </div>
     <p v-if="analysis.busy && !importing" class="update-message" role="status">Recalculating…</p>
     <p v-if="analysis.error" class="error" role="alert">{{ analysis.error }}</p>
+    <p v-if="saveStatus" class="update-message" role="status">{{ saveStatus }}</p>
     <ComparisonInsights v-if="comparing" v-model="insightBuildId" :builds="analysis.builds" />
     <div
       ref="scroller"
@@ -111,19 +140,35 @@ defineExpose({ scrollToBuild })
         :style="{ '--damage-layer-count': Math.max(1, layerIds.length), '--probe-count': Math.max(1, probeIds.length) }"
       >
         <DamageReport
-          v-for="({ id, report }, index) in analysis.builds"
-          :key="id"
-          :data-build-id="id"
-          :report="report"
+          v-for="(build, index) in analysis.builds"
+          :key="build.id"
+          :data-build-id="build.id"
+          :report="build.report"
+          :saved-name="build.savedName"
           :busy="disabled"
           :comparison="comparing ? { index, baseline, layerIds, expanded, panels, probeIds, probeScale } : undefined"
           @change-preset="analysis.changePreset"
-          @change-skill="(group) => analysis.changeSkill(id, group)"
-          @remove="removeBuild(id)"
+          @change-skill="(group) => analysis.changeSkill(build.id, group)"
+          @remove="removeBuild(build.id)"
+          @save="openSaveDialog(build)"
           @toggle-layer="toggleLayer"
           @toggle-panel="(panel) => panels[panel] = !panels[panel]"
         />
       </div>
     </div>
+    <dialog ref="saveDialog" class="panel report-panel save-build-dialog" aria-labelledby="save-build-title">
+      <form @submit.prevent="saveBuild">
+        <h2 id="save-build-title">Save build</h2>
+        <p id="save-build-note" class="saved-builds-note">Saved in this browser profile only. Clearing this site’s data removes your saves.</p>
+        <label for="saved-build-name">Build name</label>
+        <input id="saved-build-name" v-model="saveName" type="text" :maxlength="maxSavedBuildNameLength"
+          aria-describedby="save-build-note" required autofocus>
+        <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+        <div class="saved-build-actions">
+          <button type="button" class="button button-subtle" @click="saveDialog?.close()">Cancel</button>
+          <button type="submit" class="button button-primary" :disabled="!saveName.trim()">Save build</button>
+        </div>
+      </form>
+    </dialog>
   </div>
 </template>

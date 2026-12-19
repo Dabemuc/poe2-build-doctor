@@ -8,6 +8,7 @@ export interface AnalysedBuild {
   id: number
   source: BuildSource
   name: string
+  savedName?: string
   report: AnalysisReport
 }
 
@@ -33,14 +34,14 @@ export const useAnalysisStore = defineStore('analysis', () => {
     return report
   }
 
-  async function add(source: BuildSource, name: string) {
+  async function add(source: BuildSource, name: string, saved?: { name: string; group?: number }) {
     if (busy.value) return
     busy.value = true
     error.value = ''
     try {
       const id = nextId++
-      const report = await calculate({ id, source, name }, { preset: preset.value })
-      builds.value = [...builds.value, { id, source, name, report }]
+      const report = await calculate({ id, source, name }, { preset: preset.value, group: saved?.group })
+      builds.value = [...builds.value, { id, source, name, savedName: saved?.name, report }]
       return id
     } finally {
       busy.value = false

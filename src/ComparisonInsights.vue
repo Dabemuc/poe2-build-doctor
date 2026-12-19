@@ -3,6 +3,7 @@ import { computed, useId, watch } from 'vue'
 import type { AnalysedBuild } from './analysis-store'
 import { damageGroups, damageMix, largestDamageGaps, mechanicDifferences } from './comparison-insights'
 import { formatLayerValue } from './layer-format'
+import { buildTitle } from './build-title'
 
 const props = defineProps<{ builds: AnalysedBuild[] }>()
 const selectedId = defineModel<number>()
@@ -12,11 +13,6 @@ const alternatives = computed(() => props.builds.slice(1))
 const selected = computed(() => alternatives.value.find((build) => build.id === selectedId.value) ?? alternatives.value[0])
 
 watch(selected, (build) => { selectedId.value = build?.id }, { immediate: true })
-
-function buildName(build: AnalysedBuild) {
-  const { planner, skill, character } = build.report
-  return planner?.title || `${skill} ${character.ascendancy || character.className} · Level ${character.level}`
-}
 
 const pair = computed(() => [baseline.value, selected.value] as const)
 const gaps = computed(() => largestDamageGaps(baseline.value.report, selected.value.report))
@@ -43,7 +39,7 @@ const dpsChange = computed(() => {
         Compare with baseline
         <select v-model="selectedId">
           <option v-for="(build, index) in alternatives" :key="build.id" :value="build.id">
-            Build {{ index + 2 }} · {{ buildName(build) }}
+            Build {{ index + 2 }} · {{ build.savedName || buildTitle(build.report) }}
           </option>
         </select>
       </label>

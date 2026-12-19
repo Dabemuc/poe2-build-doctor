@@ -96,6 +96,17 @@ textarea::placeholder { color: #a0a5ae; }
 .back-button:hover { color: var(--accent); }
 .report-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
 .report-actions .back-button { margin: 0; }
+.report-save { grid-column: 1 / -1; justify-self: end; }
+.saved-builds { margin-top: 1rem; }
+.saved-builds-note { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.85rem; }
+.saved-build-list { list-style: none; margin: 0.7rem 0 0; padding: 0; }
+.saved-build-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem 0.75rem; padding: 0.55rem 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.saved-build-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.save-build-dialog { width: min(27rem, calc(100% - 2rem)); color: inherit; }
+.save-build-dialog::backdrop { background: #101113b8; }
+.save-build-dialog label { display: block; margin-top: 0.9rem; }
+.save-build-dialog input { width: 100%; margin-top: 0.35rem; padding: 0.5rem 0.65rem; border: 1px solid var(--border); border-radius: 6px; background: #141619; color: inherit; font: inherit; }
+.save-build-dialog .saved-build-actions { justify-content: flex-end; margin-top: 0.9rem; }
 .comparison-import { margin-bottom: 1rem; }
 .comparison-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0.65rem; margin-bottom: 0.85rem; }
 .comparison-toolbar.can-scroll { position: sticky; top: 0; z-index: 1; padding-block: 0.35rem; background: #141619; }
