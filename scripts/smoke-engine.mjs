@@ -127,19 +127,26 @@ try {
         support_skills: ['Metadata/Items/Gems/SupportGemBrutalityTwo', 'Metadata/Items/Gem/SupportGemImpale', { id: 'UnknownSupport' }],
       }],
       inventory_slots: [
-        { inventory_id: 'Weapon1', additional_text: 'Charged Dirk\n1. 85% increased Physical Damage' },
+        { inventory_id: 'Weapon1', additional_text: 'Charged Dirk\n1. 85% increased Physical Damage\n2. +1 to Shade Limit' },
         { inventory_id: 'Offhand1', additional_text: 'Any dagger with attack speed' },
         { inventory_id: 'Ring1', additional_text: 'Iron Ring', level_interval: [75, 100] },
+        { inventory_id: 'Amulet1', unique_name: 'Ligurium Talisman' },
+        { inventory_id: 'Boots1', unique_name: 'Unknown planner unique' },
+        { inventory_id: 'Charm1', slot_x: 1, additional_text: 'Thawing Charm' },
       ],
     }), 61)
     const imported = runtime.analyse({ preset: 'boss' })
     assert.equal(planner.title, 'Planner smoke test')
     assert.equal(planner.inferredLevel, false)
-    assert.deepEqual(planner.notes.map(({ modelled }) => modelled), [true, false])
-    assert.deepEqual(planner.warnings, ['Unknown support: UnknownSupport'])
+    assert.deepEqual(planner.notes.map(({ modelled }) => modelled), [true, false, true, false, true])
+    assert.deepEqual(planner.warnings, ['Unknown support: UnknownSupport',
+      'Unique gear unavailable in this PoB version: Unknown planner unique'])
     assert.equal(imported.character.level, 61)
     assert.equal(imported.character.ascendancy, 'Assassin')
     assert.equal(imported.character.gear[0]?.base, 'Charged Dirk')
+    assert(imported.character.gear.some(({ slot, name }) => slot === 'Amulet' && name === 'Ligurium Talisman'))
+    assert(imported.character.gear.some(({ slot, name }) => slot === 'Charm 2' && name === 'Thawing Charm'))
+    assert(imported.unsupported.some(({ text }) => text === '+1 to Shade Limit'))
     assert.equal(imported.skill, 'Blade of Night')
     assert(imported.dps > 0 && imported.layers.conversion > 1, 'Import should apply the weapon and Brutality support')
     assert(imported.mechanicEvidence.some(({ source, kind }) => source === 'Blade of Night · Impale' && kind === 'support'))

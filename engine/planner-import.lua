@@ -88,15 +88,32 @@ local function skillGem(planned, level, support, warnings)
 end
 
 local function slotName(hint)
+	-- Mobalytics exports charms in their own inventory row.
+	local x = hint.slot_x or 0
+	if hint.inventory_id == "Charm1" and (x == 0 or x == 1 or x == 2) then
+		return "Charm " .. (x + 1)
+	end
 	for slot, mapping in pairs(data.buildFileInventorySlotMap) do
-		if mapping.id == hint.inventory_id and (mapping.slot_x or 0) == (hint.slot_x or 0) then return slot end
+		if mapping.id == hint.inventory_id and (mapping.slot_x or 0) == x then return slot end
 	end
 end
 
-local function modelItem(hint, text)
-	-- Planner slots are hints. Only model an exact base followed by literal
-	-- numbered modifiers, and retain the original text for every slot.
-	if hint.unique_name then return end
+local function modelUnique(name)
+	for _, templates in pairs(data.uniques) do
+		for _, raw in ipairs(templates) do
+			if raw:match("^%s*([^\r\n]+)") == name then return "Rarity: UNIQUE\n" .. raw end
+		end
+	end
+end
+
+local function modelItem(text, unique, warnings)
+	if unique then
+		local raw = modelUnique(unique)
+		if not raw then table.insert(warnings, "Unique gear unavailable in this PoB version: " .. unique) end
+		return raw
+	end
+	-- Keep literal numbered modifiers so PoB can flag unsupported lines
+	-- without discarding the base and the rest of the item.
 	local lines = {}
 	for line in text:gmatch("[^\r\n]+") do table.insert(lines, line:match("^%s*(.-)%s*$")) end
 	local base = lines[1]
@@ -105,8 +122,6 @@ local function modelItem(hint, text)
 	for i = 2, #lines do
 		local mod = lines[i]:match("^%d+%.%s+(.+)$")
 		if not mod then return end
-		local parsed, extra = modLib.parseMod(mod)
-		if not parsed or not parsed[1] or extra then return end
 		table.insert(mods, mod)
 	end
 	local header = #mods > 0 and ("Rarity: RARE\nPlanned " .. base .. "\n") or "Rarity: NORMAL\n"
@@ -205,7 +220,8 @@ function doctorConvertPlanner(source, requestedLevel)
 		if type(hint.inventory_id) == "string" and applies(hint.level_interval, level) then
 			local slot = slotName(hint)
 			local text = type(hint.additional_text) == "string" and hint.additional_text or ""
-			local raw = slot and build.itemsTab.slots[slot] and not equipped[slot] and modelItem(hint, text)
+			local unique = type(hint.unique_name) == "string" and hint.unique_name
+			local raw = slot and build.itemsTab.slots[slot] and not equipped[slot] and modelItem(text, unique, warnings)
 			if raw then
 				local item = element("Item", { id = tostring(#items + 1) })
 				table.insert(item, raw)
@@ -213,8 +229,10 @@ function doctorConvertPlanner(source, requestedLevel)
 				table.insert(itemSet, element("Slot", { name = slot, itemId = tostring(#items) }))
 				equipped[slot] = true
 			end
-			local unique = type(hint.unique_name) == "string" and hint.unique_name
-			table.insert(notes, { slot = slot or hint.inventory_id, text = unique and (unique .. "\n" .. text) or text, modelled = raw and true or false })
+			table.insert(notes, {
+				slot = slot or hint.inventory_id, text = unique and (text == "" and unique or unique .. "\n" .. text) or text,
+				modelled = raw and true or false,
+			})
 		end
 	end
 	table.insert(items, itemSet)
